@@ -405,3 +405,191 @@ dialog footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 
   background: #1b211e40;
   pointer-events: none;
 }
+
+/* Silicon CPU Pipeline Stage & SVG Data Structure Visualizers */
+.silicon-stage {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, #222c24 0%, #151a16 75%);
+  color: #edf2ec;
+  border: 1px solid #2b382d;
+  border-radius: 8px;
+  padding: 18px 20px;
+  box-shadow: 0 10px 26px rgba(21, 26, 22, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.silicon-grid {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(rgba(103, 214, 164, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(103, 214, 164, 0.05) 1px, transparent 1px);
+  background-size: 24px 24px;
+  pointer-events: none;
+}
+.pipeline-nodes {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1.15fr) 64px auto 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.stage-node {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 12px 14px;
+  min-width: 0;
+}
+.stage-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 650 .64rem var(--mono);
+  letter-spacing: .09em;
+  color: #9cb0a1;
+}
+.stage-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.stage-dot.future { background: #60c7e4; box-shadow: 0 0 8px #60c7e4; }
+.stage-dot.ready { background: #fdaf7a; box-shadow: 0 0 8px #fdaf7a; }
+.stage-dot.done { background: #67d6a4; box-shadow: 0 0 8px #67d6a4; }
+.stage-value {
+  margin-top: 6px;
+  font: 700 1.55rem/1.1 var(--mono);
+  color: #f7faf7;
+}
+.stage-value small { font-size: .85rem; color: #8da091; font-weight: 500; }
+.stage-sub {
+  margin-top: 5px;
+  font: 500 .7rem var(--mono);
+  color: #9bb0a0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stage-bar {
+  margin-top: 10px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.stage-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #43b581, #67d6a4);
+  border-radius: 999px;
+}
+.bus-svg { width: 100%; height: 28px; overflow: visible; }
+.bus-track { stroke: rgba(255, 255, 255, 0.12); stroke-width: 2; }
+.bus-pulse { stroke: rgba(103, 214, 164, 0.15); stroke-width: 2.5; stroke-linecap: round; }
+.bus-pulse.live { stroke: #67d6a4; filter: drop-shadow(0 0 5px rgba(103, 214, 164, 0.75)); }
+.bus-arrow { fill: rgba(103, 214, 164, 0.55); }
+.cpu-core {
+  position: relative;
+  width: 126px;
+  height: 126px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(103, 214, 164, 0.12), rgba(21, 26, 22, 0.9));
+}
+.cpu-core.executing {
+  box-shadow: 0 0 28px rgba(103, 214, 164, 0.25);
+}
+.cpu-ring-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cpu-outer-ring { fill: none; stroke: rgba(103, 214, 164, 0.35); stroke-width: 1.5; }
+.cpu-track-ring { fill: none; stroke: rgba(255, 255, 255, 0.1); stroke-width: 5; }
+.cpu-progress-ring { fill: none; stroke: #67d6a4; stroke-width: 5; stroke-linecap: round; filter: drop-shadow(0 0 6px rgba(103, 214, 164, 0.7)); }
+.cpu-shockwave {
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  border: 2px solid #67d6a4;
+  pointer-events: none;
+}
+.cpu-core-inner {
+  position: relative;
+  text-align: center;
+  display: grid;
+  gap: 2px;
+}
+.cpu-label { font: 650 .52rem var(--mono); letter-spacing: .12em; color: #8fb89d; }
+.cpu-core-inner strong { font: 700 1.25rem/1.1 var(--mono); color: #fff; }
+.cpu-core-inner small { font: 500 .66rem var(--mono); color: #9db7a5; }
+@media (max-width: 980px) {
+  .pipeline-nodes { grid-template-columns: 1fr; justify-items: stretch; gap: 10px; }
+  .bus-svg { display: none; }
+  .cpu-core { margin: 4px auto; }
+}
+
+/* SVG Heap & Ring Buffer */
+.svg-stage { padding: 12px; }
+.heap-edge { stroke: var(--border); stroke-width: 2; }
+.heap-circle { fill: var(--panel); stroke: var(--accent); stroke-width: 2; }
+.heap-node.root .heap-circle { fill: var(--accent-solid); stroke: var(--accent-solid); }
+.heap-root-halo { fill: none; stroke: var(--accent); stroke-width: 2; }
+.heap-pid { font: 700 11px var(--mono); fill: var(--text); }
+.heap-key { font: 600 9.5px var(--mono); fill: var(--muted); }
+.heap-node.root .heap-pid, .heap-node.root .heap-key { fill: #fffdf7; }
+.heap-root-tag { font: 700 9px var(--mono); fill: var(--accent); letter-spacing: .08em; }
+
+.ring-wrap { display: flex; justify-content: center; }
+.ring-svg { max-width: 100%; height: auto; overflow: visible; }
+.ring-track { fill: none; stroke: var(--line); stroke-width: 2.5; stroke-dasharray: 4 4; }
+.ring-pointer { stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; }
+.ring-pointer-head { fill: var(--accent); }
+.ring-hub { fill: var(--panel); stroke: var(--accent-border); stroke-width: 1.5; }
+.ring-hub-label { font: 700 8.5px var(--mono); fill: var(--muted); letter-spacing: .1em; }
+.ring-hub-slot { font: 700 11px var(--mono); fill: var(--accent); }
+.ring-slot-bg { fill: var(--panel); stroke: var(--border); stroke-width: 1.5; }
+.ring-slot.front .ring-slot-bg { stroke: var(--accent); stroke-width: 2; }
+.ring-slot-fill { fill: var(--tint); stroke: var(--accent); stroke-width: 2; }
+.ring-slot-fill.next { fill: var(--accent-solid); stroke: var(--accent-solid); }
+.ring-slot-pid { font: 700 10.5px var(--mono); fill: var(--text); }
+.ring-slot-fill.next + .ring-slot-pid { fill: #fffdf7; }
+.ring-slot-empty { font: 500 10px var(--mono); fill: var(--subtle); }
+
+/* D3 Pan/Zoom, React Flow Pipeline & GSAP Playhead */
+.d3-zoom-wrap { position: relative; }
+.d3-pannable { cursor: grab; touch-action: none; }
+.d3-pannable:active { cursor: grabbing; }
+.zoom-reset { position: absolute; top: 8px; right: 10px; z-index: 3; background: var(--panel); border: 1px solid var(--border); }
+
+.scrub-bar { display: grid; gap: 6px; margin-top: 10px; font: 600 .72rem var(--mono); color: var(--muted); }
+.scrub-bar input[type='range'] { width: 100%; accent-color: var(--accent); }
+
+.gantt-playhead {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2.5px;
+  background: #e14b32;
+  box-shadow: 0 0 8px rgba(225, 75, 50, 0.75);
+  z-index: 5;
+  pointer-events: none;
+}
+
+.pipeline-toggle-bar { justify-content: flex-end; }
+.rf-stage {
+  height: 310px;
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.rf-stage .react-flow__node-default {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  width: auto;
+  box-shadow: 3px 3px 0 var(--line);
+}
+.rf-node { display: grid; gap: 2px; text-align: left; min-width: 128px; }
+.rf-node small { font: 650 .6rem var(--mono); color: var(--subtle); letter-spacing: .08em; }
+.rf-node strong { font: 700 .86rem var(--mono); color: var(--text); }
+.rf-node span { font: 500 .7rem var(--mono); color: var(--muted); }
+.rf-node.rf-cpu.active strong { color: var(--accent); }
+.rf-node.rf-done strong { color: var(--green); }

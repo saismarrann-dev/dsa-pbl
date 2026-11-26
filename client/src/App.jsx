@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { MotionConfig } from 'motion/react';
 import Layout, { pages } from './components/Layout.jsx';
 import ProcessDialog from './components/ProcessDialog.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -36,7 +37,7 @@ export default function App() {
   let nextPid = 101;
   while (occupied.has(nextPid)) nextPid++;
 
-  return <Layout page={page} setPage={setPage} state={state}>
+  return <MotionConfig reducedMotion="user"><Layout page={page} setPage={setPage} state={state}>
     {error && !dialog && <div role="alert" className="error banner">{error}
       <button type="button" className="button" onClick={() => refresh()}>Refresh</button></div>}
     {state ? <Suspense fallback={<div className="panel loading" role="status">Loading workspace…</div>}>
@@ -47,5 +48,5 @@ export default function App() {
       original={dialog.process} rewind={dialog.rewind} onSave={process => dialog.process
         ? mutate(`/processes/${dialog.process.pid}`, 'PUT', { ...process, rewind: dialog.rewind })
         : mutate('/processes', 'POST', process)} />}
-  </Layout>;
+  </Layout></MotionConfig>;
 }

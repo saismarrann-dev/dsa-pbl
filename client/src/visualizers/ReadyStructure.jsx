@@ -1,3 +1,7 @@
+import { useEffect, useRef, useState } from 'react';
+import { select } from 'd3-selection';
+import { zoom, zoomIdentity } from 'd3-zoom';
+import { AnimatePresence, motion } from 'motion/react';
 import Icon from '../components/Icon.jsx';
 import TreeVisualizer from './TreeVisualizer.jsx';
 
@@ -20,24 +24,131 @@ export function nextReady(state) {
   }
 }
 
+const chipSpring = { type: 'spring', stiffness: 420, damping: 30 };
+
 function ReadyChip({ pid, label, detail, next, names }) {
-  return <div className={`ready-chip ${next ? 'next' : ''}`}>
+  return <motion.div layout layoutId={`ready-chip-${pid}`}
+    initial={{ opacity: 0, scale: 0.85, y: 8 }}
+    animate={{ opacity: 1, scale: 1, y: 0 }}
+    exit={{ opacity: 0, scale: 0.85, y: -8 }}
+    transition={chipSpring}
+    className={`ready-chip ${next ? 'next' : ''}`}>
     <small>{label}</small><strong>P{pid}</strong>
     <span className="ready-name" title={names.get(pid)}>{names.get(pid)}</span>
     {detail && <code>{detail}</code>}
-  </div>;
+  </motion.div>;
 }
 
 function HeapView({ entries, names }) {
-  return <div className="ready-heap" aria-label="Binary heap levels">
-    {Array.from({ length: Math.floor(Math.log2(entries.length)) + 1 }, (_, depth) => {
-      const start = 2 ** depth - 1;
-      return <div className="heap-level" key={depth}>
-        {entries.slice(start, start * 2 + 1).map(({ pid, key }, index) =>
-          <ReadyChip key={pid} pid={pid} names={names} next={depth === 0}
-            label={depth === 0 ? 'ROOT · NEXT' : `INDEX ${start + index}`} detail={`burst ${key}`} />)}
-      </div>;
-    })}
+  const svgRef = useRef(null);
+  const zoomRef = useRef(null);
+  const [transform, setTransform] = useState(null);
+  const levels = Math.floor(Math.log2(entries.length)) + 1;
+  const width = Math.max(420, 2 ** (levels - 1) * 96);
+  const height = Math.max(190, 56 + levels * 72);
+  const coords = entries.map((_, i) => {
+    const depth = Math.floor(Math.log2(i + 1));
+    const levelCount = 2 ** depth;
+    const posInLevel = i - (levelCount - 1);
+    const step = width / (levelCount + 1);
+    return { x: (posInLevel + 1) * step, y: 40 + depth * 70 };
+  });
+
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const behavior = zoom().scaleExtent([0.45, 2.8]).on('zoom', event => {
+      setTransform(event.transform.toString());
+    });
+    zoomRef.current = behavior;
+    select(svg).call(behavior);
+    return () => { select(svg).on('.zoom', null); };
+  }, [width, height]);
+
+  return <div className="tree-stage svg-stage">
+    <div className="tree-scroll d3-zoom-wrap">
+      {transform && <button type="button" className="button subtle zoom-reset" onClick={() => {
+        if (svgRef.current && zoomRef.current) select(svgRef.current).call(zoomRef.current.transform, zoomIdentity);
+        setTransform(null);
+      }}>Reset zoom</button>}
+      <svg ref={svgRef} className="tree-canvas heap-svg d3-pannable" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Binary min-heap tree">
+        <g transform={transform ?? undefined}>
+          {entries.map((entry, i) => {
+            if (i === 0) return null;
+            const p = Math.floor((i - 1) / 2);
+            return <motion.line key={`edge-${entries[p].pid}-${entry.pid}`}
+              className="heap-edge"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, x1: coords[p].x, y1: coords[p].y, x2: coords[i].x, y2: coords[i].y }}
+              transition={chipSpring} />;
+          })}
+          <AnimatePresence>
+            {entries.map(({ pid, key }, i) => {
+              const { x, y } = coords[i];
+              const isRoot = i === 0;
+              return <motion.g key={pid}
+                initial={{ opacity: 0, scale: 0.4, x, y }}
+                animate={{ opacity: 1, scale: 1, x, y }}
+                exit={{ opacity: 0, scale: 0.3 }}
+                transition={chipSpring}
+                className={`heap-node ${isRoot ? 'root' : ''}`}>
+                <title>{`P${pid} · ${names.get(pid) ?? ''} · burst ${key} · index ${i}`}</title>
+                {isRoot && <motion.circle r="27" className="heap-root-halo"
+                  animate={{ scale: [1, 1.12, 1], opacity: [0.85, 0.35, 0.85] }}
+                  transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }} />}
+                <circle r="21" className="heap-circle" />
+                <text className="heap-pid" textAnchor="middle" dominantBaseline="central" y="-3">P{pid}</text>
+                <text className="heap-key" textAnchor="middle" y="11">{key}u</text>
+                {isRoot && <text className="heap-root-tag" textAnchor="middle" y="-29">MIN · NEXT</text>}
+              </motion.g>;
+            })}
+          </AnimatePresence>
+        </g>
+      </svg>
+    </div>
+  </div>;
+}
+
+function RingBufferView({ circular, names }) {
+  const cap = circular.capacity;
+  const bySlot = new Map(circular.items.map((item, idx) => [item.slot, { ...item, order: idx }]));
+  const cx = 160;
+  const cy = 140;
+  const radius = 94;
+  const slotAngle = idx => (idx / cap) * Math.PI * 2 - Math.PI / 2;
+  const frontDeg = (circular.front / cap) * 360;
+
+  return <div className="tree-stage svg-stage ring-wrap">
+    <svg className="ring-svg" viewBox="0 0 320 280" width="320" height="280" role="img" aria-label={`Round Robin circular buffer, front at slot ${circular.front}`}>
+      <circle cx={cx} cy={cy} r={radius} className="ring-track" />
+      <motion.g animate={{ rotate: frontDeg }} transition={chipSpring} style={{ transformOrigin: `${cx}px ${cy}px` }}>
+        <line x1={cx} y1={cy} x2={cx} y2={cy - radius + 24} className="ring-pointer" />
+        <polygon points={`${cx - 5},${cy - radius + 28} ${cx + 5},${cy - radius + 28} ${cx},${cy - radius + 18}`} className="ring-pointer-head" />
+      </motion.g>
+      <circle cx={cx} cy={cy} r="28" className="ring-hub" />
+      <text x={cx} y={cy - 4} textAnchor="middle" className="ring-hub-label">FRONT</text>
+      <text x={cx} y={cy + 11} textAnchor="middle" className="ring-hub-slot">SLOT {circular.front}</text>
+      {Array.from({ length: cap }, (_, slot) => {
+        const a = slotAngle(slot);
+        const x = cx + Math.cos(a) * radius;
+        const y = cy + Math.sin(a) * radius;
+        const entry = bySlot.get(slot);
+        const isFront = slot === circular.front;
+        return <g key={slot} transform={`translate(${x}, ${y})`} className={`ring-slot ${entry ? 'occupied' : ''} ${isFront ? 'front' : ''}`}>
+          <circle r="18" className="ring-slot-bg" />
+          <AnimatePresence>
+            {entry && <motion.g key={entry.pid}
+              initial={{ scale: 0.3, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.3, opacity: 0 }}
+              transition={chipSpring}>
+              <title>{`Slot ${slot} · P${entry.pid} (${names.get(entry.pid) ?? ''})`}</title>
+              <circle r="18" className={`ring-slot-fill ${entry.order === 0 ? 'next' : ''}`} />
+              <text textAnchor="middle" dominantBaseline="central" className="ring-slot-pid">P{entry.pid}</text>
+            </motion.g>}
+          </AnimatePresence>
+          {!entry && <text textAnchor="middle" dominantBaseline="central" className="ring-slot-empty">{slot}</text>}
+        </g>;
+      })}
+    </svg>
   </div>;
 }
 
@@ -51,20 +162,21 @@ export default function ReadyStructure({ state, replay = false }) {
   if (algorithm === 'PRIORITY') return <div className="table-scroll">
     <table className="priority-table">
       <thead><tr><th scope="col">Rank</th><th scope="col">Process</th><th scope="col">Base</th><th scope="col">Effective</th><th scope="col">Ready wait</th></tr></thead>
-      <tbody>{priorityQueue.map(({ pid, base, effective, wait }, i) => <tr key={pid}>
+      <tbody><AnimatePresence>{priorityQueue.map(({ pid, base, effective, wait }, i) => <motion.tr key={pid} layout
+        initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }}
+        transition={chipSpring}>
         <td className="numeric">{i === 0 ? 'NEXT' : i + 1}</td>
         <td><span className="process-cell"><code>P{pid}</code>{names.get(pid)}</span></td>
         <td className="numeric">{base}</td><td className="numeric">{effective}</td><td className="numeric">{wait}</td>
-      </tr>)}</tbody>
+      </motion.tr>)}</AnimatePresence></tbody>
     </table>
   </div>;
-  const ring = algorithm === 'RR';
-  const entries = ring ? structures.circular.items : structures.queue.map(pid => ({ pid }));
+  if (algorithm === 'RR') return <RingBufferView circular={structures.circular} names={names} />;
+  const entries = structures.queue.map(pid => ({ pid }));
   return <div className="ready-lane-wrap">
-    {ring && <p>Front at slot {structures.circular.front} · {structures.circular.capacity}-slot capacity</p>}
-    <ol className="ready-lane">{entries.map(({ pid, slot }, i) =>
-      <li key={pid}><ReadyChip pid={pid} names={names} next={i === 0}
+    <ol className="ready-lane"><AnimatePresence mode="popLayout">{entries.map(({ pid }, i) =>
+      <motion.li key={pid} layout transition={chipSpring}><ReadyChip pid={pid} names={names} next={i === 0}
         label={i === 0 ? 'FRONT · NEXT' : i === entries.length - 1 ? 'TAIL' : `POSITION ${i + 1}`}
-        detail={ring ? `slot ${slot}` : null} /></li>)}</ol>
+        detail={null} /></motion.li>)}</AnimatePresence></ol>
   </div>;
 }

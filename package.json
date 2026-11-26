@@ -13,7 +13,11 @@
     "test": "make test && make engine && node --test tests/api.test.js"
   },
   "dependencies": {
+    "@xyflow/react": "^13.0.3",
+    "d3": "^7.9.2",
     "express": "5.2.1",
+    "gsap": "^3.15.1",
+    "motion": "^14.14.0",
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "recharts": "3.8.1"

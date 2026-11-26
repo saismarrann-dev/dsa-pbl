@@ -1,7 +1,10 @@
 import { useState } from 'react';
+import { motion } from 'motion/react';
 import Icon from '../components/Icon.jsx';
 import ProcessTable from '../components/ProcessTable.jsx';
 import ReadyStructure, { nextReady, readyInfo } from '../visualizers/ReadyStructure.jsx';
+import CpuPipeline from '../visualizers/CpuPipeline.jsx';
+import OsFlowPipeline from '../visualizers/OsFlowPipeline.jsx';
 
 export const algorithms = { CFS: 'CFS-inspired', FCFS: 'First Come, First Served', RR: 'Round Robin', SJF: 'Shortest Job First', PRIORITY: 'Priority with Aging' };
 
@@ -65,6 +68,7 @@ const presets = {
 
 export default function Dashboard({ state, busy, mutate, openDialog, editProcess, setPage }) {
   const [preset, setPreset] = useState('mixed');
+  const [pipelineView, setPipelineView] = useState('silicon');
   const running = state.processes.find(p => p.pid === state.runningProcess);
   const candidate = state.processes.find(p => p.pid === nextReady(state));
   const nextEvent = state.structures.future[0];
@@ -79,11 +83,22 @@ export default function Dashboard({ state, busy, mutate, openDialog, editProcess
         <Icon name="right" />
         <span><small>READY SET</small><strong>{state.ready}</strong></span>
         <Icon name="right" />
-        <span><small>CPU</small><strong>{running ? `P${running.pid}` : 'Idle'}</strong></span>
+        <motion.span key={running ? running.pid : 'idle'} initial={{ scale: 0.92 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 450, damping: 24 }}>
+          <small>CPU</small><strong>{running ? `P${running.pid}` : 'Idle'}</strong>
+        </motion.span>
         <Icon name="right" />
         <span><small>COMPLETED</small><strong>{state.completed}/{state.total}</strong></span>
       </div>
     </div>
+    <div className="toolbar pipeline-toggle-bar">
+      <div className="segmented" aria-label="Pipeline view mode">
+        <button type="button" aria-pressed={pipelineView === 'silicon'} onClick={() => setPipelineView('silicon')}>Silicon Core</button>
+        <button type="button" aria-pressed={pipelineView === 'flow'} onClick={() => setPipelineView('flow')}>Interactive Flow Graph</button>
+      </div>
+    </div>
+    {pipelineView === 'silicon'
+      ? <CpuPipeline state={state} running={running} candidate={candidate} nextEvent={nextEvent} />
+      : <OsFlowPipeline state={state} running={running} candidate={candidate} nextEvent={nextEvent} />}
     <section className="panel workload-preset toolbar" aria-label="Workload presets">
       <div><h2>Workload presets</h2><p>{presets[preset][1]}</p></div>
       <div className="actions">
