@@ -593,3 +593,44 @@ dialog footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 
 .rf-node span { font: 500 .7rem var(--mono); color: var(--muted); }
 .rf-node.rf-cpu.active strong { color: var(--accent); }
 .rf-node.rf-done strong { color: var(--green); }
+
+/* Mission Control (Three.js, PixiJS, Matter.js, Oscilloscope) */
+.mission-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+.mission-single { display: grid; gap: 15px; }
+@media (max-width: 1020px) { .mission-grid { grid-template-columns: 1fr; } }
+
+.heavy-canvas-wrap {
+  background: #0b100d;
+  border: 1px solid #26342a;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 12px 28px rgba(11, 16, 13, 0.22);
+}
+.heavy-hud {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  background: #121915;
+  border-bottom: 1px solid #233026;
+  font: 650 .66rem var(--mono);
+  letter-spacing: .09em;
+  color: #8fb89d;
+}
+.heavy-canvas-box { width: 100%; min-height: 340px; overflow: hidden; }
+.heavy-canvas-box canvas { display: block; }
+.mission-single .heavy-canvas-wrap {
+  min-height: calc(100vh - 235px);
+  display: flex;
+  flex-direction: column;
+}
+.mission-single .heavy-canvas-box {
+  flex: 1;
+  min-height: 460px;
+}
+.oscilloscope-canvas { display: block; width: 100%; height: 250px; }

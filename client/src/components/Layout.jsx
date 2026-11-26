@@ -5,7 +5,8 @@ export const pages = [
   ['tree', 'Scheduler Inspector', 'tree'],
   ['timeline', 'CPU Timeline', 'timeline'],
   ['performance', 'Performance', 'chart'],
-  ['lab', 'Data Structure Lab', 'layers']
+  ['lab', 'Data Structure Lab', 'layers'],
+  ['mission', 'Mission Control', 'chip']
 ];
 
 export default function Layout({ page, setPage, state, children }) {

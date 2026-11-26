@@ -9,7 +9,8 @@ import Lab from './pages/Lab.jsx';
 import { useSimulation } from './hooks/useSimulation.js';
 
 const Performance = lazy(() => import('./pages/Performance.jsx'));
-const screens = { dashboard: Dashboard, tree: TreePage, timeline: Timeline, performance: Performance, lab: Lab };
+const MissionControl = lazy(() => import('./pages/MissionControl.jsx'));
+const screens = { dashboard: Dashboard, tree: TreePage, timeline: Timeline, performance: Performance, lab: Lab, mission: MissionControl };
 function currentPage() {
   const hash = window.location.hash.slice(1);
   return pages.some(row => row[0] === hash) ? hash : 'dashboard';
