@@ -1,0 +1,105 @@
+# KernelX Pro
+
+KernelX Pro is a single-CPU scheduling simulator built for a Data Structures and Algorithms lab. The C engine implements FCFS, non-preemptive SJF, Round Robin, CFS-inspired weighted scheduling, and non-preemptive Priority with Aging. The dashboard shows live process state, policy-specific ready structures, a CPU timeline, and 15 comparative charts.
+
+## Run locally
+
+Install Node.js 20.19+ or 22.12+, npm, Make, and a C11 compiler such as Clang or GCC. On macOS, the Xcode Command Line Tools supply Make and Clang. On Windows, use a Linux environment such as WSL.
+
+From the extracted project directory:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The Express API uses port 3001 by default. Set the `PORT` environment variable to change the API port if it is in use. The dashboard starts with a five-process sample workload.
+
+To build and serve the production bundle locally:
+
+```sh
+npm run build
+npm start
+```
+
+Open [http://127.0.0.1:3001](http://127.0.0.1:3001). Press Ctrl+C to stop the server. The application keeps simulation state in memory while the server is running. All tabs connected to the same server share that state.
+
+## Lab demonstration
+
+1. Open **Overview** in CFS mode and look at the sample tree. Change the quantum before starting if you want to demonstrate shorter slices.
+2. Add a zero-arrival process to see it enter the runnable tree. Open **Scheduler Inspector** and use **Previous frame**, **Next frame**, or **Play replay** to inspect the latest mutation. A future arrival enters the tree when the clock reaches its timestamp.
+3. Press **Step forward** to advance one CPU unit, or jump to the next arrival or wake-up if the CPU is idle. Press **Step back** while paused or after completion to restore the previous step, including the timeline and ready structures. **Start**, **Pause**, and **Resume** control automatic playback. **Reset** rewinds the clock and keeps the workload and configuration.
+4. Open **CPU Timeline** and inspect a dispatch by hovering, focusing, or clicking. For a guaranteed idle stretch, clear the workload and create a process with arrival time 3.
+5. Open **Performance** to compare five fresh C runs automatically. Inspect eight workload metrics, five per-process metrics, completion curves, and CPU busy/idle time. Filter policies and processes or export comparison rows as CSV. The live simulation clock stays where it is.
+6. Use the pencil in **Overview → Process workload** to edit inputs. Saving after a run starts requires **Save & rewind**, which reruns from time zero on your next Start. Load the **CPU convoy**, **Interactive & I/O**, or **Priority aging** preset to study a specific case.
+7. In **Data Structure Lab**, **Live** shows the current simulation and **Example** loads sample entries for the selected structure. In **Sandbox**, insert tree keys `(0, 1)`, `(0, 2)`, and `(0, 3)` to trigger a left rotation. Insert P1 and P18 into the hash table to demonstrate a collision. In the circular queue, enqueue and dequeue repeatedly to watch the front slot wrap around.
+
+**Overview** shows the complete workload and CPU activity. **Scheduler Inspector** shows the active policy’s internal ready structure, the next candidate, and available counters. The inspector includes balancing replay for CFS.
+
+## Architecture
+
+```mermaid
+flowchart TD
+  A["React dashboard"] -->|"REST and JSON"| B["Express API"]
+  B -->|"One JSON command per line"| C["Persistent C process"]
+  C -->|"State snapshots and metrics"| B
+  C --> D["Scheduler and simulation clock"]
+  D --> E["Ready structures"]
+  D --> F["Arrival and wake-up heap"]
+  D --> G["PID hash table"]
+  C --> H["Standalone lab structures"]
+```
+
+`client/src` contains the five dashboard pages and their visualizers. `server` contains the REST routes, validation, subprocess bridge, and playback timer. `engine/include` and `engine/src` contain the C data structures, scheduler, metrics, and JSON protocol. `tests` contains the C unit tests and Node API integration tests.
+
+The server serializes commands over stdin and pairs each reply with its request in FIFO order. React renders engine snapshots. The tree snapshots contain in-order nodes with actual child IDs, color, and virtual runtime, including intermediate states before balancing completes. The browser computes screen coordinates for those nodes.
+
+## Scheduling and data structures
+
+| Structure | Application | Main costs |
+| --- | --- | --- |
+| Red-Black Tree | CFS ready set ordered by virtual runtime, then PID | Insert, delete, search, and minimum lookup O(log n). Traversal and validation O(n). |
+| Binary min heap | SJF ready set and future arrival/wake-up events | Insert and extract O(log n). Peek O(1). |
+| Separate-chaining hash table | Find unique process records by PID | Expected O(1) at a bounded load factor with a well-distributed workload. Worst-case O(n). |
+| Linked FIFO queue | FCFS ready set | Enqueue, dequeue, and peek O(1). Traversal O(n). |
+| Array circular queue | Round Robin ready set | Enqueue, dequeue, and peek O(1). Traversal O(n). |
+| Bounded ready-set scan | Priority with Aging | O(n) per dispatch. The inspector orders its separate display snapshot in O(n²) using insertion sort. |
+
+FCFS and SJF keep the CPU until the current CPU phase finishes or the process blocks. SJF chooses the shortest remaining CPU burst among available jobs. RR admits arrivals and wake-ups at the slice boundary before requeueing the interrupted process. Equal-time arrivals enter in workload order. Equal SJF keys use ready-entry order, then PID. All five algorithms use the same event heap.
+
+CFS chooses the lowest virtual runtime. It uses fixed-point arithmetic for `execution × 1024 / weight`. Newly ready tasks are placed at or above the current virtual-runtime floor. Weight directly controls fair scheduling. This is one simplified fair scheduling policy inspired by classic CFS.
+
+Priority with Aging selects the lowest effective value, computed as base priority minus one per five units of the current ready wait. Equal values use ready-entry order. It dispatches only when the CPU is free, so waiting processes can improve their rank without interrupting a running CPU phase.
+
+The simulator supports up to 32 processes. Names are limited to 64 UTF-8 bytes, CPU bursts to 256 time units, and the quantum to 1–64 units. Each process may define one optional I/O block and wake-up. Context switches count consecutive dispatches of different processes, with the count restarting across an idle gap. Execution and trace storage are bounded by workload limits. The most recent tree trace stores up to 100 frames, including its final tree.
+
+## API reference
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET, POST | `/api/processes` | List or add processes |
+| PUT, DELETE | `/api/processes/:pid` | Replace process inputs or delete from a fresh workload. Send `rewind: true` to edit after execution begins. |
+| POST | `/api/simulation/start`, `pause`, `resume`, `step`, `back`, `reset` | Control execution |
+| POST | `/api/simulation/algorithm` | Configure `algorithm` and optional `quantum` |
+| POST | `/api/simulation/sample`, `clear`, `workload` | Load the sample, clear the workload, or load a named `preset` |
+| GET | `/api/simulation/state`, `tree`, `statistics`, `comparison` | Inspect engine results |
+| GET, POST | `/api/lab` | Read or change the separate lab structures |
+| GET | `/api/lab/example/:algorithm` | Read a sample workload for a policy |
+
+```sh
+curl -X POST http://127.0.0.1:3001/api/processes \
+  -H 'Content-Type: application/json' \
+  -d '{"pid":120,"name":"Compile task","arrival":2,"burst":8,"weight":1024}'
+```
+
+## Verification
+
+```sh
+make test-structures
+npm test
+npm run build
+```
+
+The C tests exercise sorted and mixed tree mutations, duplicate virtual runtimes, both rotations, recoloring, red-leaf and black/root deletions, invariant checks, heap ties, hash collisions, circular wraparound, idle periods, I/O, weighted scheduling, and all five policies on a common workload. The API integration tests dispatch in-process HTTP requests through Express and communicate with the real child process. They cover input validation, engine state, tree snapshots, comparison isolation, sandbox mutations, and timed playback.
+
+See [PROJECT_REPORT.md](PROJECT_REPORT.md) for the short submission report, metric formulas, and test results.

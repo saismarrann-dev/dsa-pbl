@@ -1,0 +1,24 @@
+{
+  "name": "kernelx-pro",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "scripts": {
+    "dev": "make engine && node server/dev.js",
+    "build": "make engine && vite build --config client/vite.config.js",
+    "start": "make engine && node server/index.js",
+    "test": "make test && make engine && node --test tests/api.test.js"
+  },
+  "dependencies": {
+    "express": "5.2.1",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "recharts": "3.8.1"
+  },
+  "devDependencies": {
+    "vite": "7.3.7"
+  }
+}
