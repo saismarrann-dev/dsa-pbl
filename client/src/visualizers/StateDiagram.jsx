@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { allEvents, colorFor, eventEdges, stepEvents } from '../lib/trace.js';
+import { colorFor, eventEdges } from '../lib/trace.js';
 
 const W = 150, H = 92;
 const nodes = {
@@ -41,17 +41,16 @@ function Tokens({ x, y, list, processes, running }) {
 /* The classic five-state process model, populated with the live workload. Edges taken in the
    most recent step light up; edge badges count how often each transition has happened. */
 export default function StateDiagram({ state, trace, index, compact = false }) {
-  const lit = useMemo(() => new Set(trace ? stepEvents(trace, index, state.processes).map(e => eventEdges[e.kind]).filter(Boolean) : []),
-    [trace, index, state.processes]);
+  const lit = useMemo(() => new Set(trace ? trace.events.filter(e => e.step === index && (index > 0 || e.kind === 'ARRIVE'))
+    .map(e => eventEdges[e.kind]).filter(Boolean) : []), [trace, index]);
   const counts = useMemo(() => {
     const totals = {};
-    if (trace) for (const e of allEvents(trace, state.processes, index)) {
+    if (trace) for (const e of trace.events) {
       const edge = eventEdges[e.kind];
-      if (!edge) continue;
-      totals[edge] = (totals[edge] ?? 0) + (e.count ?? 1);
+      if (edge && e.step <= index) totals[edge] = (totals[edge] ?? 0) + 1;
     }
     return totals;
-  }, [trace, index, state.processes]);
+  }, [trace, index]);
   const groups = Object.fromEntries(Object.keys(nodes).map(id => [id, state.processes.filter(p => p.state === id)]));
 
   return <div className={`state-diagram ${compact ? 'compact' : ''}`}>

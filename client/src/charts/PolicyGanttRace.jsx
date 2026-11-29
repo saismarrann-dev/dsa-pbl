@@ -17,9 +17,9 @@ export default function PolicyGanttRace({ runs, processes, policyLabel }) {
         return <div className="race-row" key={run.algorithm}>
           <strong>{policyLabel(run.algorithm)}</strong>
           <div className="race-track" role="img" aria-label={`${run.algorithm} schedule: ${run.timeline.map(s => `${s.pid ? `P${s.pid}` : 'idle'} ${s.start}–${s.end}`).join(', ')}`}>
-            {run.timeline.map((s, i) => <span key={i} className={`race-seg ${s.pid ? '' : 'idle'}`}
-              style={{ left: `${s.start / end * 100}%`, width: `${(s.end - s.start) / end * 100}%`, background: s.pid ? colorFor(processes, s.pid) : undefined }}
-              title={`${s.pid ? `P${s.pid}` : 'Idle'}: t=${s.start}–${s.end}`}>{s.end - s.start >= end / 28 && s.pid ? s.pid : ''}</span>)}
+            {run.timeline.map((s, i) => <span key={i} className={`race-seg ${s.pid ? '' : 'idle'} ${s.overhead ? 'overhead' : ''}`}
+              style={{ left: `${s.start / end * 100}%`, width: `${(s.end - s.start) / end * 100}%`, background: s.pid && !s.overhead ? colorFor(processes, s.pid) : undefined }}
+              title={`${s.overhead ? `Switch to P${s.pid}` : s.pid ? `P${s.pid}` : 'Idle'}: t=${s.start}–${s.end}`}>{s.end - s.start >= end / 28 && s.pid && !s.overhead ? s.pid : ''}</span>)}
           </div>
           <small>avg wait {formatMetric(avgWait)} · ends t={run.time}</small>
         </div>;

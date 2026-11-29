@@ -12,6 +12,7 @@ typedef struct Process {
     int block_at, io_time;
     int first_run, completion, dispatches;
     int ready_since, ready_sequence;
+    int level; /* MLFQ queue level, 0 = highest */
     int64_t vruntime;
     ProcessState state;
     char name[65];

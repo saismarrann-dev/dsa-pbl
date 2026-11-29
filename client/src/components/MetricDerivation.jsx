@@ -6,8 +6,9 @@ export default function MetricDerivation({ state }) {
   const sum = key => done.reduce((total, p) => total + p[key], 0);
   const busy = state.processes.reduce((total, p) => total + p.executed, 0);
   const time = state.simulationTime;
-  const eligible = state.processes.filter(p => p.arrival < time);
-  const shares = eligible.map(p => p.executed / ((p.completion ?? time) - p.arrival));
+  /* xᵢ shares come from the engine (sim_share), the same values its fairness metric uses. */
+  const eligible = state.processes.filter(p => p.share !== null);
+  const shares = eligible.map(p => p.share);
   const shareSum = shares.reduce((a, b) => a + b, 0);
   const shareSquares = shares.reduce((a, b) => a + b * b, 0);
 
@@ -18,7 +19,7 @@ export default function MetricDerivation({ state }) {
       <thead><tr><th scope="col">Process</th><th scope="col">A</th><th scope="col">F</th><th scope="col">C</th><th scope="col">B + IO</th>
         <th scope="col">Turnaround = C − A</th><th scope="col">Waiting = TAT − B − IO</th><th scope="col">Response = F − A</th></tr></thead>
       <tbody>{state.processes.map(p => {
-        const first = p.response === null ? null : p.arrival + p.response;
+        const first = p.firstRun;
         return <tr key={p.pid}>
           <td><span className="process-cell"><code>P{p.pid}</code>{p.name}</span></td>
           <td className="numeric">{p.arrival}</td><td className="numeric">{first ?? '—'}</td><td className="numeric">{p.completion ?? '—'}</td>
@@ -32,7 +33,8 @@ export default function MetricDerivation({ state }) {
     <dl className="derivation-totals">
       <div><dt>Average waiting</dt><dd>{done.length ? `(${done.map(p => p.waiting).join(' + ')}) ÷ ${done.length} = ${fmt(sum('waiting') / done.length)}` : 'Needs a completed process'}</dd></div>
       <div><dt>Average turnaround</dt><dd>{done.length ? `(${done.map(p => p.turnaround).join(' + ')}) ÷ ${done.length} = ${fmt(sum('turnaround') / done.length)}` : 'Needs a completed process'}</dd></div>
-      <div><dt>CPU utilization</dt><dd>{time ? `busy ${busy} ÷ elapsed ${time} = ${fmt(100 * busy / time)}%` : 'Clock has not started'}</dd></div>
+      <div><dt>CPU utilization</dt><dd>{time ? `busy ${busy} ÷ elapsed ${time} = ${fmt(100 * busy / time)}%` : 'Clock has not started'}
+        {state.metrics.overhead > 0 && <small>{state.metrics.overhead} units went to context-switch overhead ({state.metrics.switches} switches × {state.switchCost}); they count as elapsed but not busy.</small>}</dd></div>
       <div><dt>Throughput</dt><dd>{time ? `${done.length} completed ÷ ${time} = ${fmt(done.length / time)} jobs per unit` : 'Clock has not started'}</dd></div>
       <div><dt>Jain fairness</dt><dd>{shareSquares ? `(Σxᵢ)² ÷ (n·Σxᵢ²) = ${fmt(shareSum ** 2)} ÷ (${eligible.length} × ${fmt(shareSquares)}) = ${fmt(shareSum ** 2 / (eligible.length * shareSquares))}` : 'Needs CPU service'}
         <small>xᵢ = CPU received ÷ time in system. 1 means perfectly equal service.</small></dd></div>

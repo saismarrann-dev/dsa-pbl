@@ -24,6 +24,7 @@ const paths = {
   close: 'm6 6 12 12M18 6 6 18',
   settings: 'M4 7h16M4 17h16M8 4v6m8 4v6',
   sort: 'm8 9 4-4 4 4m-8 6 4 4 4-4',
+  cores: 'M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z',
   cycle: 'M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18 3v4h-4M6 21v-4h4',
   shield: 'M12 22c-5-2-8-5-8-10V5l8-3 8 3v7c0 5-3 8-8 10Zm-3-10 2 2 4-4'
 };

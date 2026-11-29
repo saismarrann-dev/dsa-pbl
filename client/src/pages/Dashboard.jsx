@@ -8,7 +8,8 @@ import StateDiagram from '../visualizers/StateDiagram.jsx';
 import { LastStep } from '../components/EventLog.jsx';
 import { useTrace } from '../lib/trace.js';
 
-export const algorithms = { CFS: 'CFS-inspired', FCFS: 'First Come, First Served', RR: 'Round Robin', SJF: 'Shortest Job First', PRIORITY: 'Priority with Aging' };
+export const algorithms = { CFS: 'CFS-inspired', FCFS: 'First Come, First Served', RR: 'Round Robin', SJF: 'Shortest Job First', PRIORITY: 'Priority with Aging', MLFQ: 'Multilevel Feedback Queue' };
+const sliced = algorithm => ['RR', 'CFS', 'MLFQ'].includes(algorithm);
 
 export function Intro({ title, description, children }) {
   return <div className="intro"><div><h1>{title}</h1><p>{description}</p></div>{children && <div className="actions">{children}</div>}</div>;
@@ -19,7 +20,7 @@ export function SimulationControls({ state, mutate, busy, openDialog }) {
   const active = state.status === 'ACTIVE';
   const paused = state.status === 'PAUSED';
   const action = name => mutate(`/simulation/${name}`);
-  const configure = (algorithm, quantum) => mutate('/simulation/algorithm', 'POST', { algorithm, quantum });
+  const configure = (algorithm, quantum, switchCost = state.switchCost) => mutate('/simulation/algorithm', 'POST', { algorithm, quantum, switchCost });
   return <section className="panel controls" aria-label="Simulation controls">
     <div className="toolbar">
       <div className="actions algorithm-fields">
@@ -29,9 +30,13 @@ export function SimulationControls({ state, mutate, busy, openDialog }) {
         <div className="quantum-field"><label htmlFor="quantum">Time quantum</label><form className="quantum" key={`${state.algorithm}:${state.quantum}`}
           onSubmit={event => { event.preventDefault(); configure(state.algorithm, Number(new FormData(event.currentTarget).get('quantum'))); }}>
           <input id="quantum" type="number" name="quantum" min="1" max="64" defaultValue={state.quantum}
-            disabled={!fresh || busy || !['RR', 'CFS'].includes(state.algorithm)} required />
-          <button type="submit" className="icon-button" aria-label="Apply time quantum" disabled={!fresh || busy || !['RR', 'CFS'].includes(state.algorithm)}><Icon name="check" size={15} /></button>
+            disabled={!fresh || busy || !sliced(state.algorithm)} required />
+          <button type="submit" className="icon-button" aria-label="Apply time quantum" disabled={!fresh || busy || !sliced(state.algorithm)}><Icon name="check" size={15} /></button>
         </form></div>
+        <label title="CPU time each context switch spends saving and restoring registers, during which no process runs">Switch cost
+          <select value={state.switchCost} disabled={!fresh || busy} onChange={e => configure(state.algorithm, state.quantum, Number(e.target.value))}>
+            {[0, 1, 2, 3, 4, 6, 8].map(cost => <option key={cost} value={cost}>{cost === 0 ? 'Free (0)' : `${cost} unit${cost > 1 ? 's' : ''}`}</option>)}
+          </select></label>
       </div>
       <div className="actions">
         {openDialog && <button className="button" disabled={!fresh || busy} onClick={openDialog}><Icon name="plus" /> Add process</button>}
@@ -135,6 +140,7 @@ export default function Dashboard({ state, busy, mutate, openDialog, editProcess
           <div><dt>Next ready candidate</dt><dd>{candidate ? `P${candidate.pid} , ${candidate.name}` : '—'}</dd></div>
           <div><dt>Next arrival / wake-up</dt><dd>{nextEvent ? `P${nextEvent.pid} at t=${nextEvent.key}` : '—'}</dd></div>
           <div><dt>Context switches</dt><dd className="numeric">{state.metrics.switches}</dd></div>
+          <div><dt>Switch overhead</dt><dd className="numeric">{state.metrics.overhead} units{state.switching ? ' · switching now' : ''}</dd></div>
         </dl>
       </section>
     </div>

@@ -15,8 +15,8 @@ build/test-structures: $(COLLECTIONS) $(HEADERS) $(COLLECTION_TESTS) | build
 build:
 	mkdir -p build
 
-SCHEDULER = $(COLLECTIONS) engine/src/scheduler.c engine/src/metrics.c
-TESTS = $(COLLECTION_TESTS) tests/scheduler_tests.c
+SCHEDULER = $(COLLECTIONS) engine/src/scheduler.c engine/src/metrics.c engine/src/smp.c
+TESTS = $(COLLECTION_TESTS) tests/scheduler_tests.c tests/smp_tests.c
 
 .PHONY: test
 test: build/test-engine

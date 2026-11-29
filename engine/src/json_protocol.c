@@ -1,4 +1,5 @@
 #include "json_protocol.h"
+#include "smp.h"
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
@@ -210,8 +211,8 @@ static void nullable_pid(int pid) {
 
 static void metric_json(Metrics m) {
     printf("{\"waiting\":%.6f,\"turnaround\":%.6f,\"response\":%.6f,\"utilization\":%.6f,"
-           "\"throughput\":%.6f,\"fairness\":%.6f,\"switches\":%d,\"completed\":%d}",
-           m.waiting,m.turnaround,m.response,m.utilization,m.throughput,m.fairness,m.switches,m.completed);
+           "\"throughput\":%.6f,\"fairness\":%.6f,\"switches\":%d,\"completed\":%d,\"overhead\":%d}",
+           m.waiting,m.turnaround,m.response,m.utilization,m.throughput,m.fairness,m.switches,m.completed,m.overhead);
 }
 
 static void tree_json(const TreeFrame *frame) {
@@ -294,12 +295,26 @@ static void counters_json(const Simulation *s) {
            "\"future\":{\"insert\":%u,\"extract\":%u,\"compare\":%u},"
            "\"hash\":{\"insert\":%u,\"search\":%u,\"delete\":%u,\"collision\":%u},"
            "\"queue\":{\"enqueue\":%u,\"dequeue\":%u},"
-           "\"circular\":{\"enqueue\":%u,\"dequeue\":%u}}",
+           "\"circular\":{\"enqueue\":%u,\"dequeue\":%u},"
+           "\"mlfq\":{\"demote\":%u,\"boost\":%u,\"preempt\":%u}}",
            s->tree.inserts,s->tree.deletes,s->tree.rotations,s->tree.searches,
            s->shortest.inserts,s->shortest.extracts,s->shortest.comparisons,
            s->future.inserts,s->future.extracts,s->future.comparisons,
            s->registry.inserts,s->registry.searches,s->registry.deletes,s->registry.collisions,
-           s->queue.inserts,s->queue.extracts,s->circular.inserts,s->circular.extracts);
+           s->queue.inserts,s->queue.extracts,s->circular.inserts,s->circular.extracts,
+           s->demotions,s->boosts,s->mlfq_preemptions);
+}
+
+static void mlfq_json(const Simulation *sim) {
+    printf("{\"boostInterval\":%d,\"nextBoost\":%d,\"levels\":[",MLFQ_BOOST,sim->next_boost);
+    for (int level = 0; level < MLFQ_LEVELS; level++) {
+        const CircularQueue *queue = &sim->levels[level];
+        printf("%s{\"quantum\":%d,\"items\":[", level ? "," : "",sim->quantum << level);
+        for (int i = 0; i < queue->size; i++)
+            printf("%s%d", i ? "," : "",queue->items[(queue->front+i) % MAX_PROCESSES]->pid);
+        printf("]}");
+    }
+    printf("]}");
 }
 
 static void structures_json(const Simulation *sim) {
@@ -313,21 +328,26 @@ static void structures_json(const Simulation *sim) {
     queue_json(&sim->queue);
     printf(",\"circular\":");
     circular_json(&sim->circular);
+    printf(",\"mlfq\":");
+    mlfq_json(sim);
     printf(",\"counts\":");
     counters_json(sim);
     putchar('}');
 }
 
-static void process_json(const Process *p) {
+static void process_json(const Simulation *sim, const Process *p) {
     printf("{\"pid\":%d,\"name\":",p->pid);
     quoted(p->name);
     printf(",\"state\":\"%s\",\"arrival\":%d,\"burst\":%d,\"remaining\":%d,\"priority\":%d,"
            "\"weight\":%d,\"vruntime\":%.6f,\"blockAt\":%d,\"ioTime\":%d",
            process_state_name(p->state),p->arrival,p->burst,p->remaining,p->priority,p->weight,
            (double)p->vruntime/VR_SCALE,p->block_at,p->io_time);
-    printf(",\"dispatches\":%d,\"executed\":%d",p->dispatches,p->burst - p->remaining);
-    if (p->first_run >= 0) printf(",\"response\":%d",p->first_run - p->arrival);
-    else printf(",\"response\":null");
+    printf(",\"dispatches\":%d,\"executed\":%d,\"level\":%d",p->dispatches,p->burst - p->remaining,p->level);
+    double share = sim_share(sim,p);
+    if (share >= 0) printf(",\"share\":%.6f",share);
+    else printf(",\"share\":null");
+    if (p->first_run >= 0) printf(",\"firstRun\":%d,\"response\":%d",p->first_run,p->first_run - p->arrival);
+    else printf(",\"firstRun\":null,\"response\":null");
     if (p->completion >= 0) {
         int turnaround = p->completion - p->arrival;
         printf(",\"completion\":%d,\"turnaround\":%d,\"waiting\":%d",
@@ -340,7 +360,7 @@ static void processes_json(const Simulation *sim) {
     putchar('[');
     for (int i = 0; i < sim->total; i++) {
         if (i) putchar(',');
-        process_json(&sim->processes[i]);
+        process_json(sim,&sim->processes[i]);
     }
     putchar(']');
 }
@@ -356,29 +376,48 @@ static void priority_json(const Simulation *sim) {
     putchar(']');
 }
 
+/* The ready set in dispatch order, ranked by the engine itself. `tied` marks an entry whose
+   key equals the leader's, so the outcome was decided by the policy's tie-breaker. */
+static void ranking_json(const RankEntry *ranked, int count) {
+    putchar('[');
+    for (int i = 0; i < count; i++) {
+        const Process *p = ranked[i].process;
+        printf("%s{\"pid\":%d,\"key\":%.3f,\"tie\":%d,\"tied\":%s,\"remaining\":%d,\"vruntime\":%.3f,"
+               "\"priority\":%d,\"level\":%d}",
+               i ? "," : "",p->pid,ranked[i].key,ranked[i].tie,
+               i && ranked[i].key == ranked[0].key ? "true" : "false",
+               p->remaining,(double)p->vruntime/VR_SCALE,p->priority,p->level);
+    }
+    putchar(']');
+}
+
 static void timeline_json(const Simulation *sim) {
     printf("\"timeline\":[");
     for (int i = 0; i < sim->timeline_count; i++) {
         Segment segment = sim->timeline[i];
         printf("%s{\"pid\":",i ? "," : "");
         nullable_pid(segment.pid);
-        printf(",\"start\":%d,\"end\":%d}",segment.start,segment.end);
+        printf(",\"start\":%d,\"end\":%d%s}",segment.start,segment.end,segment.overhead ? ",\"overhead\":true" : "");
     }
     putchar(']');
 }
 
 static void state_json(const Simulation *sim, int steps) {
     printf("{\"ok\":true,\"simulationTime\":%d,\"algorithm\":\"%s\",\"status\":\"%s\","
-           "\"quantum\":%d,\"total\":%d,\"ready\":%d,\"completed\":%d,\"runningProcess\":",
-           sim->time,algorithm_names[sim->algorithm],status_names[sim->status],sim->quantum,
+           "\"quantum\":%d,\"switchCost\":%d,\"total\":%d,\"ready\":%d,\"completed\":%d,\"runningProcess\":",
+           sim->time,algorithm_names[sim->algorithm],status_names[sim->status],sim->quantum,sim->switch_cost,
            sim->total,sim->ready,sim->completed);
     nullable_pid(sim->running ? sim->running->pid : 0);
-    printf(",\"canStepBack\":%s,\"processes\":",steps > 0 ? "true" : "false");
+    printf(",\"switching\":%s,\"canStepBack\":%s,\"processes\":",sim->switch_left ? "true" : "false",steps > 0 ? "true" : "false");
     processes_json(sim);
     printf(",");
     timeline_json(sim);
     printf(",\"metrics\":");
     metric_json(sim_metrics(sim));
+    RankEntry ranked[MAX_PROCESSES];
+    int count = sim_rank_ready(sim,ranked);
+    printf(",\"ranking\":");
+    ranking_json(ranked,count);
     putchar(',');
     trees_json(sim);
     structures_json(sim);
@@ -393,12 +432,13 @@ static void compare_json(const Simulation *live) {
     for (Algorithm a = FCFS; a < ALGORITHM_COUNT; a++) {
         sim_init(copy);
         copy->trace = false;
+        copy->switch_cost = live->switch_cost;
         sim_reset(copy,a,live->quantum);
         for (int i = 0; i < live->total; i++) sim_add(copy,live->processes[i]);
         while (copy->total && copy->status != DONE) sim_step(copy);
         printf("%s{\"algorithm\":\"%s\",\"time\":%d,\"metrics\":",a ? "," : "",algorithm_names[a],copy->time);
         metric_json(sim_metrics(copy));
-        printf(",\"busy\":%d,\"idle\":%d,\"processes\":",copy->busy,copy->time-copy->busy);
+        printf(",\"busy\":%d,\"idle\":%d,\"overhead\":%d,\"processes\":",copy->busy,copy->time-copy->busy-copy->overhead,copy->overhead);
         processes_json(copy);
         putchar(',');
         timeline_json(copy);
@@ -408,49 +448,237 @@ static void compare_json(const Simulation *live) {
     free(copy);
 }
 
+enum { MAX_TRACE_STEPS = 4096, LANE_SWITCH = 5 };
+static const char *const lane_names[] = {"NEW","READY","RUNNING","BLOCKED","COMPLETED","SWITCH"};
 
-enum { MAX_TRACE_STEPS = 4096 };
+typedef struct {
+    int times[MAX_TRACE_STEPS + 1];
+    unsigned char lanes[MAX_TRACE_STEPS + 1][MAX_PROCESSES]; /* state during step i (1-based) */
+} TraceBuffer;
 
-/* One compact record per scheduler step: [state, remaining, vruntime, effective priority,
-   ready order] for each process in workload order. Index 0 is the state before any step. */
-static void trace_record(const Simulation *sim, int ran, bool dispatched) {
+static void trace_record(const Simulation *sim, int ran, int loading, int dispatched, int waiting) {
     printf("{\"t\":%d,\"ran\":",sim->time);
     nullable_pid(ran);
-    printf(",\"dispatch\":%s,\"switches\":%d,\"ready\":%d,\"minVruntime\":%.3f,\"p\":[",
-           dispatched ? "true" : "false",sim->switches,sim->ready,(double)sim->min_vruntime/VR_SCALE);
+    printf(",\"loading\":");
+    nullable_pid(loading);
+    printf(",\"dispatch\":");
+    nullable_pid(dispatched);
+    printf(",\"switches\":%d,\"ready\":%d,\"waiting\":%d,\"p\":[",sim->switches,sim->ready,waiting);
     for (int i = 0; i < sim->total; i++) {
         const Process *p = &sim->processes[i];
         printf("%s[%d,%d,%.3f,%d,%d]", i ? "," : "",(int)p->state,p->remaining,(double)p->vruntime/VR_SCALE,
-               p->state == READY ? sim_effective_priority(sim,p) : p->priority,
-               p->state == READY ? p->ready_sequence : -1);
+               p->state == READY ? sim_effective_priority(sim,p) : p->priority,p->level);
     }
     printf("]}");
 }
 
+static void trace_event(bool *first, int step, int t, const char *kind, int pid) {
+    printf("%s{\"step\":%d,\"t\":%d,\"kind\":\"%s\",\"pid\":", *first ? "" : ",",step,t,kind);
+    nullable_pid(pid);
+    *first = false;
+}
+
+/* Replays the workload under the live policy and reports, per step, what each process was
+   doing, every scheduling event with its cause, and the ranked ready set behind each dispatch. */
 static void trace_json(const Simulation *live) {
-    Simulation *copy = malloc(sizeof *copy);
-    if (!copy) { error("INTERNAL","Unable to allocate trace workspace"); return; }
-    sim_init(copy);
-    copy->trace = false;
-    sim_reset(copy,live->algorithm,live->quantum);
-    for (int i = 0; i < live->total; i++) sim_add(copy,live->processes[i]);
-    printf("{\"ok\":true,\"algorithm\":\"%s\",\"quantum\":%d,\"pids\":[",
-           algorithm_names[copy->algorithm],copy->quantum);
-    for (int i = 0; i < copy->total; i++) printf("%s%d", i ? "," : "",copy->processes[i].pid);
+    Simulation *sim = malloc(sizeof *sim);
+    TraceBuffer *buffer = malloc(sizeof *buffer);
+    if (!sim || !buffer) { free(sim); free(buffer); error("INTERNAL","Unable to allocate trace workspace"); return; }
+    sim_replay(sim,live,0);
+    printf("{\"ok\":true,\"algorithm\":\"%s\",\"quantum\":%d,\"switchCost\":%d,\"pids\":[",
+           algorithm_names[sim->algorithm],sim->quantum,sim->switch_cost);
+    for (int i = 0; i < sim->total; i++) printf("%s%d", i ? "," : "",sim->processes[i].pid);
     printf("],\"steps\":[");
-    trace_record(copy,0,false);
+    trace_record(sim,0,0,0,0);
+    buffer->times[0] = 0;
+
+    /* Events are buffered by re-running: first pass prints steps, second prints events. */
     int steps = 0;
-    while (copy->total && copy->status != DONE && steps < MAX_TRACE_STEPS) {
-        bool idle_cpu = copy->running == NULL;
-        int busy = copy->busy;
-        sim_step(copy);
+    while (sim->total && sim->status != DONE && steps < MAX_TRACE_STEPS) {
+        ProcessState before[MAX_PROCESSES];
+        int dispatches[MAX_PROCESSES];
+        for (int i = 0; i < sim->total; i++) { before[i] = sim->processes[i].state; dispatches[i] = sim->processes[i].dispatches; }
+        int busy = sim->busy, overhead = sim->overhead;
+        sim_step(sim);
         steps++;
-        int ran = copy->busy > busy ? copy->timeline[copy->timeline_count-1].pid : 0;
+        int ran = sim->busy > busy ? sim->timeline[sim->timeline_count-1].pid : 0;
+        int loading = sim->overhead > overhead ? sim->timeline[sim->timeline_count-1].pid : 0;
+        int dispatched = 0, waiting = 0;
+        for (int i = 0; i < sim->total; i++) {
+            int pid = sim->processes[i].pid;
+            if (sim->processes[i].dispatches != dispatches[i]) dispatched = pid;
+            unsigned char lane = pid == loading ? LANE_SWITCH : pid == ran ? RUNNING : (unsigned char)before[i];
+            /* A process dispatched into switch overhead was READY until this step began. */
+            if (lane == RUNNING && pid != ran) lane = READY;
+            buffer->lanes[steps][i] = lane;
+            waiting += lane == READY;
+        }
+        buffer->times[steps] = sim->time;
         putchar(',');
-        trace_record(copy,ran,idle_cpu && ran);
+        trace_record(sim,ran,loading,dispatched,waiting);
     }
-    printf("],\"truncated\":%s}\n", copy->total && copy->status != DONE ? "true" : "false");
-    free(copy);
+    bool truncated = sim->total && sim->status != DONE;
+    printf("],\"truncated\":%s,\"lanes\":[",truncated ? "true" : "false");
+    for (int i = 0; i < sim->total; i++) {
+        printf("%s{\"pid\":%d,\"spans\":[", i ? "," : "",sim->processes[i].pid);
+        int start = 0;
+        for (int s = 1; s <= steps; s++) {
+            if (s < steps && buffer->lanes[s+1][i] == buffer->lanes[s][i]) continue;
+            printf("%s{\"state\":\"%s\",\"start\":%d,\"end\":%d}", start ? "," : "",
+                   lane_names[buffer->lanes[s][i]],buffer->times[start],buffer->times[s]);
+            start = s;
+        }
+        printf("]}");
+    }
+
+    /* Second pass: replay again, now emitting causal events. */
+    printf("],\"events\":[");
+    sim_replay(sim,live,0);
+    bool first = true;
+    for (int i = 0; i < sim->total; i++)
+        if (sim->processes[i].state == READY) { trace_event(&first,0,0,"ARRIVE",sim->processes[i].pid); putchar('}'); }
+    for (int step = 1; step <= steps; step++) {
+        ProcessState before[MAX_PROCESSES];
+        int dispatches[MAX_PROCESSES], last_pid = sim->last_pid, start = sim->time;
+        unsigned switches = (unsigned)sim->switches, demotions = sim->demotions, boosts = sim->boosts, preemptions = sim->mlfq_preemptions;
+        int busy = sim->busy;
+        for (int i = 0; i < sim->total; i++) { before[i] = sim->processes[i].state; dispatches[i] = sim->processes[i].dispatches; }
+        RankEntry ranked[MAX_PROCESSES];
+        int ranked_count = sim_rank_ready(sim,ranked);
+        sim_step(sim);
+        if (sim->busy == busy && !sim->running && sim->time > start && sim->timeline[sim->timeline_count-1].pid == 0) {
+            trace_event(&first,step,start,"IDLE",0);
+            printf(",\"until\":%d}",sim->time);
+        }
+        for (int i = 0; i < sim->total; i++) {
+            if (sim->processes[i].dispatches == dispatches[i]) continue;
+            trace_event(&first,step,start,"DISPATCH",sim->processes[i].pid);
+            printf(",\"ranked\":");
+            ranking_json(ranked,ranked_count);
+            putchar('}');
+            if ((unsigned)sim->switches != switches) {
+                trace_event(&first,step,start,"SWITCH",sim->processes[i].pid);
+                printf(",\"from\":%d,\"cost\":%d}",last_pid,sim->switch_cost);
+            }
+        }
+        for (int i = 0; i < sim->total; i++) {
+            const Process *p = &sim->processes[i];
+            if (p->state == before[i] && !(p->state == READY && p->dispatches != dispatches[i])) continue;
+            if (p->state == COMPLETED) {
+                trace_event(&first,step,sim->time,"COMPLETE",p->pid);
+                printf(",\"turnaround\":%d}",p->completion - p->arrival);
+            } else if (p->state == BLOCKED) {
+                trace_event(&first,step,sim->time,"BLOCK",p->pid);
+                printf(",\"until\":%d}",sim->time + p->io_time);
+            } else if (p->state == READY && (before[i] == RUNNING || p->dispatches != dispatches[i])) {
+                const char *cause = sim->demotions != demotions ? "DEMOTED" : sim->mlfq_preemptions != preemptions ? "HIGHER_LEVEL" : "SLICE";
+                trace_event(&first,step,sim->time,"PREEMPT",p->pid);
+                printf(",\"remaining\":%d,\"level\":%d,\"cause\":\"%s\"}",p->remaining,p->level,cause);
+            }
+        }
+        for (int i = 0; i < sim->total; i++) {
+            const Process *p = &sim->processes[i];
+            if (p->state != READY || before[i] == READY || before[i] == RUNNING || p->dispatches != dispatches[i]) continue;
+            trace_event(&first,step,sim->time,before[i] == NEW ? "ARRIVE" : "WAKE",p->pid);
+            putchar('}');
+        }
+        if (sim->boosts != boosts) { trace_event(&first,step,sim->time,"BOOST",0); putchar('}'); }
+    }
+    puts("]}");
+    free(buffer);
+    free(sim);
+}
+
+static void predict_json(const Simulation *sim, int guess) {
+    int at;
+    int answer = sim_next_dispatch(sim,&at);
+    if (answer < 0) { error("INTERNAL","Unable to allocate prediction workspace"); return; }
+    RankEntry ranked[MAX_PROCESSES];
+    int count = sim_rank_ready(sim,ranked);
+    printf("{\"ok\":true,\"guess\":");
+    nullable_pid(guess);
+    printf(",\"answer\":");
+    nullable_pid(answer);
+    printf(",\"at\":%d,\"now\":%d,\"correct\":%s,\"running\":",at,sim->time,answer && answer == guess ? "true" : "false");
+    nullable_pid(sim->running ? sim->running->pid : 0);
+    printf(",\"ranking\":");
+    ranking_json(ranked,count);
+    puts("}");
+}
+
+static void smp_metrics_json(const SmpRun *run) {
+    double waiting = 0, turnaround = 0, response = 0;
+    int done = 0;
+    for (int i = 0; i < run->task_count; i++) {
+        const SmpTask *t = &run->tasks[i];
+        if (t->completion < 0) continue;
+        int tat = t->completion - t->arrival;
+        turnaround += tat;
+        waiting += tat - t->burst - t->io_time;
+        response += t->first_run - t->arrival;
+        done++;
+    }
+    int min_busy = run->busy[0], max_busy = run->busy[0], total_busy = 0;
+    for (int core = 0; core < run->cores; core++) {
+        if (run->busy[core] < min_busy) min_busy = run->busy[core];
+        if (run->busy[core] > max_busy) max_busy = run->busy[core];
+        total_busy += run->busy[core];
+    }
+    printf("{\"makespan\":%d,\"waiting\":%.6f,\"turnaround\":%.6f,\"response\":%.6f,\"utilization\":%.6f,"
+           "\"migrations\":%d,\"steals\":%d,\"balances\":%d,\"imbalance\":%d,\"completed\":%d}",
+           run->time,done ? waiting/done : 0,done ? turnaround/done : 0,done ? response/done : 0,
+           run->time ? 100.0*total_busy/(run->time*run->cores) : 0,
+           run->migrations,run->steals,run->balances,max_busy-min_busy,done);
+}
+
+static void smp_json(const Simulation *sim, int cores, int balance, bool steal) {
+    SmpRun *run = malloc(sizeof *run);
+    if (!run) { error("INTERNAL","Unable to allocate multicore workspace"); return; }
+    smp_run(run,sim->processes,sim->total,1,sim->quantum,0,false);
+    int baseline = run->time;
+    smp_run(run,sim->processes,sim->total,cores,sim->quantum,balance,steal);
+    printf("{\"ok\":true,\"cores\":%d,\"quantum\":%d,\"balance\":%d,\"steal\":%s,\"truncated\":%s,"
+           "\"baselineTime\":%d,\"speedup\":%.6f,\"metrics\":",
+           run->cores,run->quantum,run->balance,steal ? "true" : "false",run->truncated ? "true" : "false",
+           baseline,run->time ? (double)baseline/run->time : 0);
+    smp_metrics_json(run);
+    printf(",\"coreStats\":[");
+    for (int core = 0; core < run->cores; core++)
+        printf("%s{\"core\":%d,\"busy\":%d,\"utilization\":%.6f}", core ? "," : "",core,run->busy[core],
+               run->time ? 100.0*run->busy[core]/run->time : 0);
+    printf("],\"timelines\":[");
+    for (int core = 0; core < run->cores; core++) {
+        printf("%s[", core ? "," : "");
+        for (int i = 0; i < run->segment_count[core]; i++)
+            printf("%s{\"pid\":%d,\"start\":%d,\"end\":%d}", i ? "," : "",run->segments[core][i].pid,
+                   run->segments[core][i].start,run->segments[core][i].end);
+        putchar(']');
+    }
+    printf("],\"events\":[");
+    for (int i = 0; i < run->event_count; i++) {
+        const SmpEvent *e = &run->events[i];
+        printf("%s{\"t\":%d,\"kind\":\"%s\",\"pid\":%d,\"from\":%d,\"to\":%d}", i ? "," : "",
+               e->time,smp_event_names[e->kind],e->pid,e->from,e->to);
+    }
+    printf("],\"samples\":[");
+    for (int i = 0; i < run->sample_count; i++) {
+        printf("%s{\"t\":%d,\"lengths\":[", i ? "," : "",run->samples[i].time);
+        for (int core = 0; core < run->cores; core++) printf("%s%d", core ? "," : "",run->samples[i].lengths[core]);
+        printf("]}");
+    }
+    printf("],\"processes\":[");
+    for (int i = 0; i < run->task_count; i++) {
+        const SmpTask *t = &run->tasks[i];
+        printf("%s{\"pid\":%d,\"completion\":%d,\"turnaround\":%d,\"waiting\":%d,\"response\":%d,\"migrations\":%d,\"cores\":[",
+               i ? "," : "",t->pid,t->completion,t->completion - t->arrival,
+               t->completion - t->arrival - t->burst - t->io_time,t->first_run - t->arrival,t->migrations);
+        bool first = true;
+        for (int core = 0; core < run->cores; core++)
+            if (t->cores_used & (1u << core)) { printf("%s%d", first ? "" : ",",core); first = false; }
+        printf("]}");
+    }
+    puts("]}");
+    free(run);
 }
 
 typedef enum { LAB_TREE, LAB_HEAP, LAB_HASH, LAB_QUEUE, LAB_CIRCULAR, LAB_KIND_COUNT } LabKind;
@@ -629,8 +857,9 @@ static bool load_workload(Simulation *sim, const char *preset) {
         processes = aging; count = sizeof aging / sizeof *aging;
     } else return false;
     Algorithm algorithm = sim->algorithm;
-    int quantum = sim->quantum;
+    int quantum = sim->quantum, switch_cost = sim->switch_cost;
     sim_init(sim);
+    sim->switch_cost = switch_cost;
     sim_reset(sim,algorithm,quantum);
     for (size_t i = 0; i < count; i++) sim_add(sim,processes[i]);
     return true;
@@ -667,6 +896,22 @@ static void dispatch(Simulation *sim, Lab *lab, StepHistory *history, const Obje
     }
     if (strcmp(op,"compare") == 0) { compare_json(sim); return; }
     if (strcmp(op,"trace") == 0) { trace_json(sim); return; }
+    if (strcmp(op,"predict") == 0) {
+        int guess = get_int(object,"pid",0);
+        if (guess < 0 || guess > 999999) { error("INVALID","Invalid PID"); return; }
+        if (guess && !hash_search(&sim->registry,guess)) { error("NOT_FOUND","Process does not exist"); return; }
+        predict_json(sim,guess);
+        return;
+    }
+    if (strcmp(op,"smp") == 0) {
+        int cores = get_int(object,"cores",2), balance = get_int(object,"balance",0), steal = get_int(object,"steal",0);
+        if (cores < 1 || cores > MAX_CORES || balance < 0 || balance > 64 || steal < 0 || steal > 1) {
+            error("INVALID","Cores must be 1-4, balance interval 0-64, steal 0 or 1");
+            return;
+        }
+        smp_json(sim,cores,balance,steal == 1);
+        return;
+    }
     if (strcmp(op,"tick") == 0) {
         if (sim->status == ACTIVE) advance(sim,history);
         printf("{\"ok\":true,\"status\":\"%s\"}\n",status_names[sim->status]);
@@ -699,18 +944,21 @@ static void dispatch(Simulation *sim, Lab *lab, StepHistory *history, const Obje
         Algorithm a = FCFS;
         while (a < ALGORITHM_COUNT && strcmp(name,algorithm_names[a])) a++;
         int quantum = get_int(object,"quantum",sim->quantum);
-        if (a == ALGORITHM_COUNT || quantum < 1 || quantum > 64) {
-            error("INVALID","Choose a supported algorithm and a quantum from 1 to 64");
+        int switch_cost = get_int(object,"switchCost",sim->switch_cost);
+        if (a == ALGORITHM_COUNT || quantum < 1 || quantum > 64 || switch_cost < 0 || switch_cost > MAX_SWITCH_COST) {
+            error("INVALID","Choose a supported algorithm, a quantum from 1 to 64, and a switch cost from 0 to 8");
             return;
         }
         if (sim->status != INITIAL) { error("CONFLICT","Reset before changing algorithm or quantum"); return; }
+        sim->switch_cost = switch_cost;
         sim_reset(sim,a,quantum);
     } else if (strcmp(op,"reset") == 0) {
         sim_reset(sim,sim->algorithm,sim->quantum);
     } else if (strcmp(op,"clear") == 0) {
         Algorithm algorithm = sim->algorithm;
-        int quantum = sim->quantum;
+        int quantum = sim->quantum, switch_cost = sim->switch_cost;
         sim_init(sim);
+        sim->switch_cost = switch_cost;
         sim_reset(sim,algorithm,quantum);
     } else if (strcmp(op,"sample") == 0 || strcmp(op,"workload") == 0) {
         if (sim->status == ACTIVE) { error("CONFLICT","Pause before loading a new workload"); return; }

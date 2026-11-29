@@ -42,25 +42,25 @@ export default function Gantt({ timeline, processes, time }) {
           <div className="gantt-track" style={{ position: 'relative' }}>
             {scrubTime !== null && time > 0 && <div ref={playheadRef} className="gantt-playhead" aria-hidden="true" />}
             {timeline.map((item, index) => {
-            const desc = `${item.pid === null ? 'Idle' : `P${item.pid}`}, start ${item.start}, end ${item.end}, duration ${item.end - item.start}`;
+            const desc = `${item.pid === null ? 'Idle' : item.overhead ? `Context switch to P${item.pid}` : `P${item.pid}`}, start ${item.start}, end ${item.end}, duration ${item.end - item.start}`;
             return <motion.button type="button" key={index} title={desc} aria-label={desc} aria-pressed={chosen === index}
               initial={{ opacity: 0, scaleX: 0.5 }} animate={{ opacity: 1, scaleX: 1 }}
               transition={{ duration: 0.2, ease: 'easeOut' }}
-              className={`gantt-block ${item.pid === null ? 'idle' : ''} ${switchAt(index) ? 'switched' : ''}`}
+              className={`gantt-block ${item.pid === null ? 'idle' : ''} ${item.overhead ? 'overhead' : ''} ${switchAt(index) ? 'switched' : ''}`}
               style={{ width: `${(item.end - item.start) / time * 100}%`, transformOrigin: 'left center', '--block-color': names.get(item.pid)?.color }}
               onMouseEnter={() => setHover(index)} onMouseLeave={() => setHover(null)}
               onFocus={() => setHover(index)} onBlur={() => setHover(null)} onClick={() => setChosen(index)}>
-              {item.pid === null ? 'Idle' : `P${item.pid}`}
+              {item.pid === null ? 'Idle' : item.overhead ? 'CS' : `P${item.pid}`}
             </motion.button>;
           })}</div>
         </div>
       </div>}
     <div className="legend timeline-key">
       {processes.map(p => <span key={p.pid}><i style={{ background: names.get(p.pid).color }} />P{p.pid}</span>)}
-      <span><i className="idle-key" /> Idle</span><span><i className="switch-key" /> Context switch</span>
+      <span><i className="idle-key" /> Idle</span><span><i className="overhead-key" /> Switch overhead (CS)</span><span><i className="switch-key" /> Context switch</span>
     </div>
     {segment && <dl className="segment-details">
-      <div><dt>Process</dt><dd>{segment.pid ? `P${segment.pid} · ${names.get(segment.pid)?.name ?? 'Process'}` : 'Idle CPU'}</dd></div>
+      <div><dt>Process</dt><dd>{segment.overhead ? `Switching to P${segment.pid}` : segment.pid ? `P${segment.pid} · ${names.get(segment.pid)?.name ?? 'Process'}` : 'Idle CPU'}</dd></div>
       <div><dt>Start</dt><dd>{segment.start}</dd></div>
       <div><dt>End</dt><dd>{segment.end}</dd></div>
       <div><dt>Duration</dt><dd>{segment.end - segment.start}</dd></div>

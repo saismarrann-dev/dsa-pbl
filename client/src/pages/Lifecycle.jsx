@@ -2,6 +2,7 @@ import { Intro, SimulationControls } from './Dashboard.jsx';
 import StateDiagram from '../visualizers/StateDiagram.jsx';
 import EventLog, { LastStep } from '../components/EventLog.jsx';
 import MetricDerivation from '../components/MetricDerivation.jsx';
+import PredictQuiz from '../components/PredictQuiz.jsx';
 import { useTrace } from '../lib/trace.js';
 
 export function TraceStatus({ state, error, loading }) {
@@ -28,6 +29,7 @@ export default function Lifecycle(props) {
         <LastStep state={state} trace={trace} index={index} />
       </div>
       {trace.truncated && <p className="error banner">This run is long, so the trace stops after 4096 steps.</p>}
+      <PredictQuiz state={state} busy={props.busy} mutate={props.mutate} />
       <EventLog state={state} trace={trace} index={index} />
       <MetricDerivation state={state} />
     </>}

@@ -1,5 +1,5 @@
 export const policyColors = {
-  FCFS: '#426895', SJF: '#388986', RR: '#bc653f', CFS: '#805780', PRIORITY: '#6e7d47'
+  FCFS: '#426895', SJF: '#388986', RR: '#bc653f', CFS: '#805780', PRIORITY: '#6e7d47', MLFQ: '#a2475f'
 };
 
 export const summaryMetrics = [
@@ -10,7 +10,8 @@ export const summaryMetrics = [
   { key: 'utilization', title: 'CPU utilization', unit: '%', max: 100, description: 'Share of elapsed time spent running work.' },
   { key: 'throughput', title: 'Throughput', unit: 'jobs / CPU unit', description: 'Completed processes per elapsed CPU unit.' },
   { key: 'switches', title: 'Context switches', unit: 'switches', description: 'Changes between different PIDs on consecutive busy dispatches.' },
-  { key: 'fairness', title: 'Jain fairness index', unit: 'index', max: 1, description: 'Equality of observed CPU service shares over process lifetimes.' }
+  { key: 'fairness', title: 'Jain fairness index', unit: 'index', max: 1, description: 'Equality of observed CPU service shares over process lifetimes.' },
+  { key: 'overhead', title: 'Switch overhead', unit: 'CPU units', description: 'Time spent saving and restoring contexts. Zero unless a switch cost is set.' }
 ];
 
 export const processMetrics = [

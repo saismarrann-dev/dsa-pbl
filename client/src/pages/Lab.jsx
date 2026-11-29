@@ -19,7 +19,7 @@ const kinds = {
     complexity: 'Enqueue, dequeue, and peek O(1). Traversal O(n).', ops: ['insert', 'peek', 'extract'] }
 };
 const policies = { tree: 'CFS', heap: 'SJF', queue: 'FCFS', circular: 'RR' };
-const liveKind = { CFS: 'tree', SJF: 'heap', FCFS: 'queue', RR: 'circular', PRIORITY: 'future' };
+const liveKind = { CFS: 'tree', SJF: 'heap', FCFS: 'queue', RR: 'circular', PRIORITY: 'future', MLFQ: 'circular' };
 const actionLabels = { insert: 'Insert', delete: 'Delete', search: 'Search', extract: 'Extract', peek: 'Peek' };
 
 export default function Lab({ state }) {

@@ -1,7 +1,8 @@
 #include "scheduler.h"
+#include <stdlib.h>
 #include <string.h>
 
-const char *const algorithm_names[] = {"FCFS", "SJF", "RR", "CFS", "PRIORITY"};
+const char *const algorithm_names[] = {"FCFS", "SJF", "RR", "CFS", "PRIORITY", "MLFQ"};
 const char *const status_names[] = {"INITIAL", "ACTIVE", "PAUSED", "DONE"};
 
 void sim_tree_frame(const RBTree *tree, TreeFrame *frame) {
@@ -79,6 +80,7 @@ static void ready_push(Simulation *sim, Process *process) {
         case SJF: heap_insert(&sim->shortest, (HeapItem){process->remaining, process->ready_sequence, process}); break;
         case RR: circular_push(&sim->circular, process); break;
         case CFS: rb_insert(&sim->tree, &sim->nodes[slot], process); break;
+        case MLFQ: circular_push(&sim->levels[process->level], process); break;
         case PRIORITY:
         case ALGORITHM_COUNT: break;
     }
@@ -108,6 +110,10 @@ static Process *ready_pop(Simulation *sim) {
             }
             return best;
         }
+        case MLFQ:
+            for (int level = 0; level < MLFQ_LEVELS; level++)
+                if (sim->levels[level].size) return circular_pop(&sim->levels[level]);
+            return NULL;
         case ALGORITHM_COUNT: return NULL;
     }
     return NULL;
@@ -172,6 +178,7 @@ bool sim_add(Simulation *sim, Process process) {
     process.first_run = process.completion = -1;
     process.vruntime = 0;
     process.dispatches = 0;
+    process.level = 0;
     *stored = process;
     if (!hash_insert(&sim->registry, stored)) {
         *stored = (Process){0};
@@ -191,6 +198,11 @@ void sim_reset(Simulation *sim, Algorithm algorithm, int quantum) {
     sim->status = INITIAL;
     sim->time = sim->completed = sim->ready = sim->busy = sim->switches = sim->last_pid = 0;
     sim->timeline_count = sim->event_sequence = sim->slice_left = sim->slice_elapsed = 0;
+    sim->switch_left = sim->overhead = 0;
+    sim->next_boost = MLFQ_BOOST;
+    sim->demotions = sim->boosts = sim->mlfq_preemptions = 0;
+    sim->segment_open = false;
+    for (int level = 0; level < MLFQ_LEVELS; level++) sim->levels[level] = (CircularQueue){0};
     sim->min_vruntime = 0;
     sim->running = NULL;
     sim->future = sim->shortest = (MinHeap){0};
@@ -204,6 +216,7 @@ void sim_reset(Simulation *sim, Algorithm algorithm, int quantum) {
         if (!process->pid) continue;
         process->remaining = process->burst;
         process->dispatches = 0;
+        process->level = 0;
         process->vruntime = 0;
         process->state = NEW;
         process->first_run = process->completion = -1;
@@ -250,8 +263,8 @@ bool sim_remove(Simulation *sim, int pid) {
     return true;
 }
 
-static void append_segment(Simulation *sim, int pid, int end) {
-    sim->timeline[sim->timeline_count++] = (Segment){pid, sim->time, end};
+static void append_segment(Simulation *sim, int pid, int end, bool overhead) {
+    sim->timeline[sim->timeline_count++] = (Segment){pid, sim->time, end, overhead};
 }
 
 static void advance_floor(Simulation *sim, const Process *process) {
@@ -261,6 +274,32 @@ static void advance_floor(Simulation *sim, const Process *process) {
     if (candidate > sim->min_vruntime) sim->min_vruntime = candidate;
 }
 
+int sim_slice(const Simulation *sim, const Process *process) {
+    switch (sim->algorithm) {
+        case RR: case CFS: return sim->quantum;
+        case MLFQ: return sim->quantum << process->level;
+        default: return process->remaining;
+    }
+}
+
+static bool mlfq_higher_ready(const Simulation *sim, int level) {
+    for (int above = 0; above < level; above++) if (sim->levels[above].size) return true;
+    return false;
+}
+
+/* MLFQ rule 5: periodically move every process back to the top queue so that
+   demoted CPU-bound work cannot starve and changed behaviour is re-learned. */
+static void mlfq_boost(Simulation *sim) {
+    if (sim->algorithm != MLFQ || sim->time < sim->next_boost) return;
+    while (sim->next_boost <= sim->time) sim->next_boost += MLFQ_BOOST;
+    for (int level = 1; level < MLFQ_LEVELS; level++) {
+        Process *process;
+        while ((process = circular_pop(&sim->levels[level]))) circular_push(&sim->levels[0], process);
+    }
+    for (int i = 0; i < sim->total; i++) sim->processes[i].level = 0;
+    sim->boosts++;
+}
+
 void sim_step(Simulation *sim) {
     if (!sim->total || sim->status == DONE) return;
     if (sim->status == INITIAL) sim->status = PAUSED;
@@ -268,10 +307,12 @@ void sim_step(Simulation *sim) {
     if (!sim->running && !sim->ready) {
         const HeapItem *event = heap_peek(&sim->future);
         if (event) {
-            if (event->key > sim->time) append_segment(sim, 0, event->key);
+            if (event->key > sim->time) append_segment(sim, 0, event->key, false);
             sim->time = event->key;
             sim->last_pid = 0;
+            sim->segment_open = false;
             admit_due(sim);
+            mlfq_boost(sim);
         }
         end_trace(sim);
         return;
@@ -282,15 +323,31 @@ void sim_step(Simulation *sim) {
         sim->running = process;
         process->state = RUNNING;
         process->dispatches++;
-        if (process->first_run < 0) process->first_run = sim->time;
-        if (sim->last_pid && sim->last_pid != process->pid) sim->switches++;
+        bool switched = sim->last_pid && sim->last_pid != process->pid;
+        if (switched) sim->switches++;
         sim->last_pid = process->pid;
         sim->slice_elapsed = 0;
-        sim->slice_left = sim->algorithm == RR || sim->algorithm == CFS ? sim->quantum : process->remaining;
-        append_segment(sim, process->pid, sim->time);
+        sim->slice_left = sim_slice(sim, process);
+        sim->segment_open = false;
+        /* Dispatch latency: saving and restoring contexts costs CPU time but runs no work. */
+        if (switched) sim->switch_left = sim->switch_cost;
     }
 
     Process *process = sim->running;
+    if (sim->switch_left) {
+        if (!sim->segment_open) { append_segment(sim, process->pid, sim->time, true); sim->segment_open = true; }
+        sim->time++;
+        sim->overhead++;
+        sim->switch_left--;
+        sim->timeline[sim->timeline_count-1].end = sim->time;
+        if (!sim->switch_left) sim->segment_open = false;
+        admit_due(sim);
+        mlfq_boost(sim);
+        end_trace(sim);
+        return;
+    }
+    if (!sim->segment_open) { append_segment(sim, process->pid, sim->time, false); sim->segment_open = true; }
+    if (process->first_run < 0) process->first_run = sim->time;
     sim->time++;
     sim->busy++;
     sim->slice_left--;
@@ -316,9 +373,83 @@ void sim_step(Simulation *sim) {
         schedule_event(sim, process, sim->time + process->io_time);
         sim->running = NULL;
     } else if (!sim->slice_left) {
+        /* MLFQ rule 4: using a whole slice marks the process CPU-bound, so it drops a level. */
+        if (sim->algorithm == MLFQ && process->level < MLFQ_LEVELS - 1) { process->level++; sim->demotions++; }
+        ready_push(sim, process);
+        sim->running = NULL;
+    } else if (sim->algorithm == MLFQ && mlfq_higher_ready(sim, process->level)) {
+        /* MLFQ rule 1: work in a higher queue preempts; the process keeps its level. */
+        sim->mlfq_preemptions++;
         ready_push(sim, process);
         sim->running = NULL;
     }
+    if (!sim->running) sim->segment_open = false;
+    mlfq_boost(sim);
     if (sim->completed == sim->total) sim->status = DONE;
     end_trace(sim);
+}
+
+static int queue_position(const Simulation *sim, const Process *process) {
+    if (sim->algorithm == FCFS) {
+        int position = 0;
+        for (const QueueNode *node = sim->queue.front; node; node = node->next, position++)
+            if (node->process == process) return position;
+    } else if (sim->algorithm == RR || sim->algorithm == MLFQ) {
+        const CircularQueue *queue = sim->algorithm == RR ? &sim->circular : &sim->levels[process->level];
+        for (int i = 0; i < queue->size; i++)
+            if (queue->items[(queue->front + i) % MAX_PROCESSES] == process) return i;
+    }
+    return 0;
+}
+
+int sim_rank_ready(const Simulation *sim, RankEntry out[MAX_PROCESSES]) {
+    int count = 0;
+    for (int i = 0; i < sim->total; i++) {
+        const Process *p = &sim->processes[i];
+        if (p->state != READY) continue;
+        int position = queue_position(sim, p);
+        RankEntry entry = {p, 0, 0};
+        switch (sim->algorithm) {
+            case FCFS: case RR: entry.key = position; break;
+            case MLFQ: entry.key = p->level; entry.tie = position; break;
+            case SJF: entry.key = p->remaining; entry.tie = p->ready_sequence; break;
+            case CFS: entry.key = (double)p->vruntime / VR_SCALE; entry.tie = p->pid; break;
+            case PRIORITY: entry.key = sim_effective_priority(sim, p); entry.tie = p->ready_sequence; break;
+            case ALGORITHM_COUNT: break;
+        }
+        int slot = count++;
+        while (slot > 0 && (entry.key < out[slot-1].key ||
+               (entry.key == out[slot-1].key && entry.tie < out[slot-1].tie))) {
+            out[slot] = out[slot-1];
+            slot--;
+        }
+        out[slot] = entry;
+    }
+    return count;
+}
+
+void sim_replay(Simulation *copy, const Simulation *live, int until) {
+    sim_init(copy);
+    copy->trace = false;
+    copy->switch_cost = live->switch_cost;
+    sim_reset(copy, live->algorithm, live->quantum);
+    for (int i = 0; i < live->total; i++) sim_add(copy, live->processes[i]);
+    while (copy->total && copy->status != DONE && copy->time < until) sim_step(copy);
+}
+
+int sim_next_dispatch(const Simulation *live, int *at) {
+    Simulation *copy = malloc(sizeof *copy);
+    *at = -1;
+    if (!copy) return -1;
+    sim_replay(copy, live, live->time);
+    int pid = 0;
+    while (!pid && copy->total && copy->status != DONE) {
+        int before[MAX_PROCESSES], time = copy->time;
+        for (int i = 0; i < copy->total; i++) before[i] = copy->processes[i].dispatches;
+        sim_step(copy);
+        for (int i = 0; i < copy->total; i++)
+            if (copy->processes[i].dispatches != before[i]) { pid = copy->processes[i].pid; *at = time; }
+    }
+    free(copy);
+    return pid;
 }

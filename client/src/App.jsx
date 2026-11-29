@@ -7,11 +7,12 @@ import TreePage from './pages/TreePage.jsx';
 import Timeline from './pages/Timeline.jsx';
 import Lab from './pages/Lab.jsx';
 import Lifecycle from './pages/Lifecycle.jsx';
+import Multicore from './pages/Multicore.jsx';
 import { useSimulation } from './hooks/useSimulation.js';
 
 const Performance = lazy(() => import('./pages/Performance.jsx'));
 const MissionControl = lazy(() => import('./pages/MissionControl.jsx'));
-const screens = { dashboard: Dashboard, tree: TreePage, lifecycle: Lifecycle, timeline: Timeline, performance: Performance, lab: Lab, mission: MissionControl };
+const screens = { dashboard: Dashboard, tree: TreePage, lifecycle: Lifecycle, multicore: Multicore, timeline: Timeline, performance: Performance, lab: Lab, mission: MissionControl };
 function currentPage() {
   const hash = window.location.hash.slice(1);
   return pages.some(row => row[0] === hash) ? hash : 'dashboard';

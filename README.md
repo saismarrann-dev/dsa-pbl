@@ -1,6 +1,6 @@
 # KernelX Pro
 
-KernelX Pro is a single-CPU scheduling simulator built for a Data Structures and Algorithms lab. The C engine implements FCFS, non-preemptive SJF, Round Robin, CFS-inspired weighted scheduling, and non-preemptive Priority with Aging. The dashboard shows live process state, policy-specific ready structures, a CPU timeline, and 15 comparative charts.
+KernelX Pro is a single-CPU scheduling simulator built for a Data Structures and Algorithms lab. The C engine implements FCFS, non-preemptive SJF, Round Robin, CFS-inspired weighted scheduling, non-preemptive Priority with Aging, and a three-level Multilevel Feedback Queue, with an optional context-switch cost. A separate C module simulates the workload on up to four cores. The dashboard shows live process state, policy-specific ready structures, a CPU timeline, and 15 comparative charts.
 
 ## Run locally
 
@@ -36,7 +36,10 @@ Open [http://127.0.0.1:3001](http://127.0.0.1:3001). Press Ctrl+C to stop the se
 
 8. Open **Process Lifecycle** to watch tokens move through the five-state model (New, Ready, Running, Blocked, Exit). The kernel event log explains every dispatch with the policy's ranking of the ready set, and **Show your work** derives turnaround, waiting, response, utilization, and Jain fairness from raw timestamps.
 9. On **CPU Timeline**, the process state lanes show what every process was doing at each moment. Striped (ready) time is exactly the waiting time. The charts below show ready-queue length and the policy's own key over time: the CFS virtual-runtime race, aging under Priority, or remaining burst.
-10. **Scheduler Inspector → Why this process next?** ranks the current ready set by the policy key and explains ties. **Performance → Same jobs, different schedules** draws all five policies' CPU timelines on one axis.
+10. **Scheduler Inspector → Why this process next?** ranks the current ready set by the policy key and explains ties. **Performance → Same jobs, different schedules** draws all six policies' CPU timelines on one axis.
+11. Choose **Multilevel Feedback Queue** to watch processes sink through levels with slices q, 2q, and 4q, get preempted by higher queues, and return to the top at each 40-unit priority boost. Set **Switch cost** above zero to charge CPU time for every context switch; the Gantt chart shows these as CS blocks and utilization drops accordingly.
+12. On **Process Lifecycle**, try the **predict the next dispatch** exercise. The engine grades each guess and shows its ranking.
+13. Open **Multi-core** to run the workload on 1–4 cores with per-core run queues. Turn on load balancing or work stealing and compare makespan, speedup, migrations, and load imbalance.
 
 **Overview** shows the complete workload and CPU activity. **Scheduler Inspector** shows the active policy’s internal ready structure, the next candidate, and available counters. The inspector includes balancing replay for CFS.
 
@@ -67,6 +70,7 @@ The server serializes commands over stdin and pairs each reply with its request 
 | Separate-chaining hash table | Find unique process records by PID | Expected O(1) at a bounded load factor with a well-distributed workload. Worst-case O(n). |
 | Linked FIFO queue | FCFS ready set | Enqueue, dequeue, and peek O(1). Traversal O(n). |
 | Array circular queue | Round Robin ready set | Enqueue, dequeue, and peek O(1). Traversal O(n). |
+| Three circular queues | MLFQ levels with slices q, 2q, 4q | Enqueue and dequeue O(1) per level. |
 | Bounded ready-set scan | Priority with Aging | O(n) per dispatch. The inspector orders its separate display snapshot in O(n²) using insertion sort. |
 
 FCFS and SJF keep the CPU until the current CPU phase finishes or the process blocks. SJF chooses the shortest remaining CPU burst among available jobs. RR admits arrivals and wake-ups at the slice boundary before requeueing the interrupted process. Equal-time arrivals enter in workload order. Equal SJF keys use ready-entry order, then PID. All five algorithms use the same event heap.
@@ -87,6 +91,8 @@ The simulator supports up to 32 processes. Names are limited to 64 UTF-8 bytes, 
 | POST | `/api/simulation/algorithm` | Configure `algorithm` and optional `quantum` |
 | POST | `/api/simulation/sample`, `clear`, `workload` | Load the sample, clear the workload, or load a named `preset` |
 | GET | `/api/simulation/state`, `tree`, `statistics`, `comparison` | Inspect engine results |
+| POST | `/api/simulation/predict` | Grade a guess (`{ pid }`) of the next dispatch; the engine runs a copy forward to the real answer |
+| POST | `/api/simulation/multicore` | Run the workload on `cores` (1–4) with optional `balance` interval and work `steal` |
 | GET | `/api/simulation/trace` | Step-by-step replay of the workload under the live policy (per-step process states, keys, and dispatches) |
 | GET, POST | `/api/lab` | Read or change the separate lab structures |
 | GET | `/api/lab/example/:algorithm` | Read a sample workload for a policy |

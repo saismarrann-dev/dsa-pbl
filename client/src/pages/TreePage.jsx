@@ -2,7 +2,6 @@ import Icon from '../components/Icon.jsx';
 import ReadyStructure, { nextReady, readyInfo } from '../visualizers/ReadyStructure.jsx';
 import { Intro, SimulationControls } from './Dashboard.jsx';
 import DecisionExplainer from '../components/DecisionExplainer.jsx';
-import { useTrace } from '../lib/trace.js';
 
 export default function TreePage(props) {
   const { state } = props;
@@ -10,13 +9,14 @@ export default function TreePage(props) {
   const info = readyInfo[algorithm];
   const next = nextReady(state);
   const tree = algorithm === 'CFS';
-  const { trace, index } = useTrace(state);
   const properties = {
     CFS: [['Tree height', state.treeHeight], ['Root', state.tree.root ? `P${state.tree.root}` : '—'],
       ['Insertions', structures.counts.tree.insert], ['Deletions', structures.counts.tree.delete], ['Rotations', structures.counts.tree.rotate]],
     SJF: [['Insertions', structures.counts.heap.insert], ['Extractions', structures.counts.heap.extract], ['Key comparisons', structures.counts.heap.compare]],
     FCFS: [['Enqueues', structures.counts.queue.enqueue], ['Dequeues', structures.counts.queue.dequeue]],
     RR: [['Enqueues', structures.counts.circular.enqueue], ['Dequeues', structures.counts.circular.dequeue], ['Capacity', structures.circular.capacity]],
+    MLFQ: [['Demotions', structures.counts.mlfq.demote], ['Higher-queue preemptions', structures.counts.mlfq.preempt],
+      ['Priority boosts', structures.counts.mlfq.boost], ['Next boost', `t=${structures.mlfq.nextBoost}`]],
     PRIORITY: [['Aging interval', `${state.priorityInterval} CPU units`], ['Ready-set members', state.priorityQueue.length]]
   }[algorithm];
   return <div className="wayfind-page wayfind-inspector">
@@ -41,6 +41,6 @@ export default function TreePage(props) {
         {tree && <p className="inspector-note">Use the replay controls to step through rotations, recoloring, insertion, and deletion.</p>}
       </aside>
     </div>
-    <DecisionExplainer state={state} trace={trace} index={index} />
+    <DecisionExplainer state={state} />
   </div>;
 }

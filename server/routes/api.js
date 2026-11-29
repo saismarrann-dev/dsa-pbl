@@ -33,6 +33,12 @@ export function apiRouter(bridge) {
   router.get('/simulation/statistics', async (_req, res) => res.json({ metrics: (await state()).metrics }));
   router.get('/simulation/comparison', send({ op: 'compare' }));
   router.get('/simulation/trace', send({ op: 'trace' }));
+  router.post('/simulation/predict', send(req => ({ op: 'predict', pid: integer(object(req.body), 'pid', 0, 999999, 0) })));
+  router.post('/simulation/multicore', send(req => {
+    const body = object(req.body);
+    if (body.steal !== undefined && typeof body.steal !== 'boolean') throw new EngineError('steal must be true or false.', 400);
+    return { op: 'smp', cores: integer(body, 'cores', 1, 4, 2), balance: integer(body, 'balance', 0, 64, 0), steal: Number(body.steal === true) };
+  }));
   for (const op of ['start', 'pause', 'resume', 'step', 'back', 'reset', 'sample', 'clear']) {
     router.post(`/simulation/${op}`, send({ op }));
   }
@@ -45,11 +51,12 @@ export function apiRouter(bridge) {
   }));
   router.post('/simulation/algorithm', send(req => {
     const body = object(req.body);
-    if (!['FCFS', 'SJF', 'RR', 'CFS', 'PRIORITY'].includes(body.algorithm)) {
+    if (!['FCFS', 'SJF', 'RR', 'CFS', 'PRIORITY', 'MLFQ'].includes(body.algorithm)) {
       throw new EngineError('Unknown scheduling algorithm.', 400);
     }
     return { op: 'configure', algorithm: body.algorithm,
-      quantum: body.quantum === undefined ? undefined : integer(body, 'quantum', 1, 64) };
+      quantum: body.quantum === undefined ? undefined : integer(body, 'quantum', 1, 64),
+      switchCost: body.switchCost === undefined ? undefined : integer(body, 'switchCost', 0, 8) };
   }));
 
   router.get('/lab/example/:algorithm', send(req => ({ op: 'labExample', algorithm: req.params.algorithm })));

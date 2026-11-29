@@ -10,6 +10,7 @@ export const readyInfo = {
   FCFS: { title: 'FIFO ready queue', rule: 'Oldest ready entry first', detail: 'New arrivals and I/O wake-ups join the tail.' },
   SJF: { title: 'Shortest-job min heap', rule: 'Shortest remaining CPU burst first', detail: 'The heap root wins. Other nodes show actual heap layout.' },
   RR: { title: 'Round Robin ring buffer', rule: 'Front of the ring first', detail: 'When a time slice expires, the unfinished process returns to the tail.' },
+  MLFQ: { title: 'Multilevel feedback queues', rule: 'Highest non-empty queue first, FIFO within it', detail: 'Three Round Robin queues with slices q, 2q and 4q. Using a full slice demotes a process; every 40 units all processes are boosted to the top.' },
   PRIORITY: { title: 'Priority ready list', rule: 'Lowest effective priority number first', detail: 'Waiting improves priority every five ready-time units. Ties go to the oldest ready entry.' }
 };
 
@@ -20,6 +21,7 @@ export function nextReady(state) {
     case 'SJF': return state.structures.heap[0]?.pid;
     case 'RR': return state.structures.circular.items[0]?.pid;
     case 'PRIORITY': return state.priorityQueue[0]?.pid;
+    case 'MLFQ': return state.ranking[0]?.pid;
     default: return null;
   }
 }
@@ -157,6 +159,16 @@ export default function ReadyStructure({ state, replay = false }) {
 
   if (!state.ready) return <div className="tree-empty"><Icon name="layers" size={27} />No processes waiting for the CPU.</div>;
   if (algorithm === 'SJF') return <HeapView entries={structures.heap} names={names} />;
+  if (algorithm === 'MLFQ') return <div className="mlfq-levels">
+    {structures.mlfq.levels.map((level, depth) => <div className="mlfq-level" key={depth}>
+      <div className="mlfq-level-head"><strong>Level {depth}</strong><small>slice {level.quantum} unit{level.quantum > 1 ? 's' : ''}{depth === 0 ? ' · highest' : ''}</small></div>
+      <ol className="ready-lane"><AnimatePresence mode="popLayout">{level.items.map((pid, i) =>
+        <motion.li key={pid} layout transition={chipSpring}><ReadyChip pid={pid} names={names} next={pid === state.ranking[0]?.pid}
+          label={i === 0 ? 'Front' : `Position ${i + 1}`} detail={null} /></motion.li>)}</AnimatePresence>
+        {!level.items.length && <li className="mlfq-empty">empty</li>}</ol>
+    </div>)}
+    <p className="mlfq-note">Next priority boost at t={structures.mlfq.nextBoost}. Demotions so far: {structures.counts.mlfq.demote}.</p>
+  </div>;
   if (algorithm === 'PRIORITY') return <div className="table-scroll">
     <table className="priority-table">
       <thead><tr><th scope="col">Rank</th><th scope="col">Process</th><th scope="col">Base</th><th scope="col">Effective</th><th scope="col">Ready wait</th></tr></thead>

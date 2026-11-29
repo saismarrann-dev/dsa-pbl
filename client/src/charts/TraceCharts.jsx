@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { buildLanes, colorFor } from '../lib/trace.js';
+import { colorFor } from '../lib/trace.js';
 
 const axis = { stroke: 'var(--muted)', tickLine: false, axisLine: false, fontSize: 11 };
 const tooltipStyle = { background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 4, fontSize: 12 };
@@ -15,20 +15,18 @@ const keyCharts = {
   FCFS: { title: 'Remaining CPU burst', field: 1, curve: 'stepAfter',
     text: 'Each line falls only while its process holds the CPU. Long early jobs delay everyone behind them (convoy effect).' },
   RR: { title: 'Remaining CPU burst', field: 1, curve: 'stepAfter',
-    text: 'Lines fall in short, interleaved slices of the time quantum: every ready process makes regular progress.' }
+    text: 'Lines fall in short, interleaved slices of the time quantum: every ready process makes regular progress.' },
+  MLFQ: { title: 'MLFQ queue level', field: 4, curve: 'stepAfter', reversed: true,
+    text: 'Level 0 is the top queue. A line steps down each time its process burns a whole slice, and every line jumps back to 0 at a priority boost.' }
 };
 
 export default function TraceCharts({ state, trace, index }) {
   const config = keyCharts[trace.algorithm];
   const now = trace.steps[index].t;
-  const waiting = useMemo(() => {
-    const lanes = buildLanes(trace);
-    return trace.steps.slice(0, -1).map((step, i) => ({
-      t: step.t,
-      waiting: lanes.filter(lane => lane.spans.some(s => s.state === 'READY' && s.start <= step.t && s.end > step.t)).length,
-      busy: trace.steps[i + 1].ran ? 1 : 0
-    })).concat({ t: trace.steps.at(-1).t, waiting: 0, busy: 0 });
-  }, [trace]);
+  /* steps[i].waiting is the engine's count of READY processes during step i. */
+  const waiting = useMemo(() => trace.steps.slice(0, -1).map((step, i) => ({
+    t: step.t, waiting: trace.steps[i + 1].waiting
+  })).concat({ t: trace.steps.at(-1).t, waiting: 0 }), [trace]);
   const keys = useMemo(() => trace.steps.map(step => ({
     t: step.t,
     ...Object.fromEntries(trace.pids.map((pid, j) => {
@@ -46,7 +44,7 @@ export default function TraceCharts({ state, trace, index }) {
           <CartesianGrid stroke="var(--line)" strokeDasharray="2 4" vertical={false} />
           <XAxis dataKey="t" type="number" domain={[0, 'dataMax']} {...axis} />
           <YAxis allowDecimals={false} {...axis} />
-          <Tooltip contentStyle={tooltipStyle} labelFormatter={t => `t = ${t}`} formatter={(v, k) => [k === 'busy' ? (v ? 'busy' : 'idle') : v, k === 'busy' ? 'CPU' : 'Waiting']} />
+          <Tooltip contentStyle={tooltipStyle} labelFormatter={t => `t = ${t}`} formatter={v => [v, 'Waiting']} />
           <Area type="stepAfter" dataKey="waiting" stroke="var(--accent)" fill="var(--accent)" fillOpacity={0.18} isAnimationActive={false} />
           <ReferenceLine x={now} stroke="var(--text)" strokeDasharray="3 3" label={{ value: 'now', position: 'top', fontSize: 10, fill: 'var(--muted)' }} />
         </AreaChart>
@@ -58,7 +56,7 @@ export default function TraceCharts({ state, trace, index }) {
         <LineChart data={keys} margin={{ top: 12, right: 16, bottom: 0, left: -18 }}>
           <CartesianGrid stroke="var(--line)" strokeDasharray="2 4" vertical={false} />
           <XAxis dataKey="t" type="number" domain={[0, 'dataMax']} {...axis} />
-          <YAxis {...axis} reversed={trace.algorithm === 'PRIORITY'} />
+          <YAxis {...axis} allowDecimals={config.field === 2} reversed={trace.algorithm === 'PRIORITY' || config.reversed} />
           <Tooltip contentStyle={tooltipStyle} labelFormatter={t => `t = ${t}`} formatter={v => Number(v).toFixed(2)} />
           {trace.pids.map(pid => <Line key={pid} dataKey={`P${pid}`} type={config.curve} stroke={colorFor(state.processes, pid)}
             strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />)}

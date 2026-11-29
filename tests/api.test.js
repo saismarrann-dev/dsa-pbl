@@ -55,13 +55,13 @@ test('API validation, stateful engine, comparison isolation, and tree frames', a
   assert.equal((await request('/simulation/tree')).tree.root, 101);
   assert.equal((await request('/simulation/statistics')).metrics.utilization, 0);
   const comparison = await request('/simulation/comparison');
-  assert.deepEqual(comparison.comparison.map(row => row.algorithm), ['FCFS', 'SJF', 'RR', 'CFS', 'PRIORITY']);
+  assert.deepEqual(comparison.comparison.map(row => row.algorithm), ['FCFS', 'SJF', 'RR', 'CFS', 'PRIORITY', 'MLFQ']);
   assert.ok(comparison.comparison.every(row => row.time === 11 && row.metrics.completed === 2));
   for (const run of comparison.comparison) {
     assert.equal(run.busy, 8);
     assert.equal(run.idle, 3);
     assert.equal(run.processes[1].completion, 11);
-    assert.equal(run.processes[1].dispatches, ['RR', 'CFS'].includes(run.algorithm) ? 2 : 1);
+    assert.equal(run.processes[1].dispatches, ['RR', 'CFS', 'MLFQ'].includes(run.algorithm) ? 2 : 1);
   }
   assert.equal((await request('/simulation/state')).simulationTime, 0);
   const first = await request('/simulation/step', 'POST');
@@ -135,7 +135,7 @@ test('each workload preset produces complete per-policy results with a consisten
   for (const preset of ['mixed', 'convoy', 'interactive', 'aging']) {
     const state = await request('/simulation/workload', 'POST', { preset });
     const { comparison } = await request('/simulation/comparison');
-    assert.equal(comparison.length, 5);
+    assert.equal(comparison.length, 6);
     for (const run of comparison) {
       assert.deepEqual(run.processes.map(p => p.pid), state.processes.map(p => p.pid));
       assert.equal(run.busy + run.idle, run.time);
@@ -202,4 +202,46 @@ test('trace replays the live policy step by step and matches the live run', asyn
     assert.equal(run.timeline.at(-1).end, run.time);
     assert.equal(run.timeline.filter(s => s.pid !== null).reduce((sum, s) => sum + s.end - s.start, 0), run.busy);
   }
+});
+
+test('engine-side lanes, events, and rankings agree with the engine metrics', async t => {
+  const request = await api(t, { seed: false, tickMs: 0 });
+  for (const preset of ['mixed', 'convoy', 'interactive', 'aging']) {
+    await request('/simulation/workload', 'POST', { preset });
+    for (const algorithm of ['FCFS', 'SJF', 'RR', 'CFS', 'PRIORITY', 'MLFQ']) for (const switchCost of [0, 2]) {
+      await request('/simulation/algorithm', 'POST', { algorithm, quantum: 3, switchCost });
+      const trace = await request('/simulation/trace');
+      const run = (await request('/simulation/comparison')).comparison.find(r => r.algorithm === algorithm);
+      for (const p of run.processes) {
+        const lane = trace.lanes.find(l => l.pid === p.pid);
+        const total = state => lane.spans.filter(s => s.state === state).reduce((a, s) => a + s.end - s.start, 0);
+        assert.equal(total('RUNNING'), p.burst, `${algorithm} P${p.pid} running`);
+        assert.equal(total('BLOCKED'), p.ioTime, `${algorithm} P${p.pid} blocked`);
+        assert.equal(total('READY') + total('SWITCH'), p.waiting, `${algorithm} P${p.pid} waiting`);
+      }
+      for (const event of trace.events.filter(e => e.kind === 'DISPATCH')) assert.equal(event.ranked[0].pid, event.pid);
+      assert.equal(trace.events.filter(e => e.kind === 'COMPLETE').length, run.processes.length);
+      assert.equal(run.overhead, switchCost * run.metrics.switches);
+    }
+  }
+});
+
+test('prediction quiz and multicore simulation are computed by the engine', async t => {
+  const request = await api(t, { seed: true, tickMs: 0 });
+  const state = await request('/simulation/state');
+  const truth = await request('/simulation/predict', 'POST', { pid: 0 });
+  assert.equal(truth.answer, state.ranking[0].pid);
+  assert.equal((await request('/simulation/predict', 'POST', { pid: truth.answer })).correct, true);
+  await request('/simulation/predict', 'POST', { pid: 4242 }, 404);
+  const stepped = await request('/simulation/step', 'POST');
+  assert.equal(stepped.runningProcess, truth.answer);
+
+  const single = await request('/simulation/multicore', 'POST', { cores: 1 });
+  const quad = await request('/simulation/multicore', 'POST', { cores: 4, balance: 4, steal: true });
+  assert.equal(single.speedup, 1);
+  assert.ok(quad.metrics.makespan < single.metrics.makespan && quad.speedup > 1);
+  assert.equal(quad.timelines.length, 4);
+  const busy = quad.timelines.flat().reduce((a, s) => a + s.end - s.start, 0);
+  assert.equal(busy, state.processes.reduce((a, p) => a + p.burst, 0));
+  await request('/simulation/multicore', 'POST', { cores: 9 }, 400);
 });

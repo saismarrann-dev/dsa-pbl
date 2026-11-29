@@ -27,7 +27,7 @@ void test_scheduler(void) {
     assert(sim_remove(sim,2) && hash_search(&sim->registry,3) == &sim->processes[1]);
     assert(sim_add(sim, process(2,2,1)));
 
-    const int first_pid[] = {1,2,1,1,1};
+    const int first_pid[] = {1,2,1,1,1,1};
     for (Algorithm a = FCFS; a < ALGORITHM_COUNT; a++) {
         sim_reset(sim, a, 2);
         run(sim);

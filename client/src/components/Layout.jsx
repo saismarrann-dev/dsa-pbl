@@ -6,6 +6,7 @@ export const pages = [
   ['tree', 'Scheduler Inspector', 'tree'],
   ['lifecycle', 'Process Lifecycle', 'cycle'],
   ['timeline', 'CPU Timeline', 'timeline'],
+  ['multicore', 'Multi-core', 'cores'],
   ['performance', 'Performance', 'chart'],
   ['lab', 'Data Structure Lab', 'layers'],
   ['mission', 'Mission Control', 'chip']
