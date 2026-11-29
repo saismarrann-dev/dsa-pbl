@@ -4,6 +4,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { processColors } from '../lib/trace.js';
+import { pickShot } from '../lib/theatreDirector.js';
 
 /* Process Orbit. The CPU core is a star. Ready processes orbit it on rings ordered by the engine's
    own dispatch rank (inner ring = next to run), the running process is pulled in to the core,
@@ -126,9 +127,15 @@ function Pulse({ trigger, strong }) {
   </mesh>;
 }
 
-function Controls() {
+function Controls({ enabled }) {
   const { camera, gl } = useThree();
   const controls = useRef();
+  useEffect(() => {
+    if (!controls.current) return;
+    controls.current.enabled = enabled;
+    controls.current.autoRotate = enabled && !reduceMotion;
+    if (enabled) { controls.current.target.set(0, 0, 0); camera.fov = 45; camera.updateProjectionMatrix(); }
+  }, [enabled, camera]);
   useEffect(() => {
     const c = new OrbitControls(camera, gl.domElement);
     c.enableDamping = true;
@@ -141,7 +148,31 @@ function Controls() {
     controls.current = c;
     return () => c.dispose();
   }, [camera, gl]);
-  useFrame(() => controls.current?.update());
+  useFrame(() => { if (controls.current?.enabled) controls.current.update(); });
+  return null;
+}
+
+/* Flies the camera between Theatre.js shots chosen from the engine events of each step. */
+function CinematicCamera({ director, events, index }) {
+  const { camera } = useThree();
+  const state = useRef({ shot: 'wide', until: 0, target: new THREE.Vector3() });
+  useEffect(() => {
+    const shot = pickShot(events);
+    if (!shot) return;
+    state.current.shot = shot;
+    state.current.until = performance.now() / 1000 + director.shots[shot].value.hold;
+  }, [index, events, director]);
+  useFrame((_, delta) => {
+    const s = state.current;
+    if (s.shot !== 'wide' && performance.now() / 1000 > s.until) s.shot = 'wide';
+    const { position, lookAt, fov } = director.shots[s.shot].value;
+    const rate = reduceMotion ? 20 : 2.2, dt = Math.min(delta, 0.05);
+    camera.position.set(damp(camera.position.x, position.x, rate, dt), damp(camera.position.y, position.y, rate, dt), damp(camera.position.z, position.z, rate, dt));
+    s.target.set(damp(s.target.x, lookAt.x, rate, dt), damp(s.target.y, lookAt.y, rate, dt), damp(s.target.z, lookAt.z, rate, dt));
+    camera.lookAt(s.target);
+    camera.fov = damp(camera.fov, fov, rate, dt);
+    camera.updateProjectionMatrix();
+  });
   return null;
 }
 
@@ -159,7 +190,7 @@ function Starfield() {
   return <points geometry={geometry}><pointsMaterial size={0.07} color="#9db8aa" transparent opacity={0.55} /></points>;
 }
 
-export default function ProcessOrbit({ snap, index }) {
+export default function ProcessOrbit({ snap, index, director }) {
   const total = snap.bodies.length;
   const running = snap.bodies.find(b => b.state === 'RUNNING');
   const recent = snap.step.ran ? snap.bodies.find(b => b.pid === snap.step.ran) : null;
@@ -180,7 +211,8 @@ export default function ProcessOrbit({ snap, index }) {
     <Ring radius={2.3} y={HALO_Y} color="#8fd3b0" opacity={0.25} />
     {snap.bodies.map(body => <Body key={body.pid} body={body} total={total} />)}
     <Pulse trigger={dispatched ? index : 0} strong={switched} />
-    <Controls />
+    <Controls enabled={!director} />
+    {director && <CinematicCamera director={director} events={snap.events} index={index} />}
     <EffectComposer multisampling={0}>
       <Bloom intensity={0.85} luminanceThreshold={0.45} luminanceSmoothing={0.25} mipmapBlur />
       <Vignette offset={0.25} darkness={0.7} />

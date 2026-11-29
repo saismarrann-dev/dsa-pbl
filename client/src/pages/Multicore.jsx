@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Intro } from './Dashboard.jsx';
 import { request } from '../services/api.js';
 import { colorFor, workloadKey } from '../lib/trace.js';
+
+const MigrationGraph = lazy(() => import('../visualizers/MigrationGraph.jsx'));
 
 const coreColors = ['#3f7fd6', '#d19a2a', '#4d9a72', '#b5574a'];
 const eventText = {
@@ -88,6 +90,9 @@ export default function Multicore({ state }) {
           </div>
           <div className="legend">{state.processes.map(p => <span key={p.pid}><i style={{ background: colorFor(state.processes, p.pid) }} />P{p.pid}</span>)}</div>
         </section>
+        {run.cores > 1 && <Suspense fallback={<p className="panel loading">Loading the migration graph…</p>}>
+          <MigrationGraph key={key} run={run} processes={state.processes} />
+        </Suspense>}
         <div className="trace-charts">
           <article className="panel comparison-card">
             <header><h3>Run-queue length per core</h3><p>Balanced queues mean no core waits idle while another has a backlog. Turn on balancing or stealing to flatten the lines.</p></header>

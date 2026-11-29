@@ -132,3 +132,12 @@
 .rail-events li.quiet { display: block; color: var(--muted); }
 .mission-modes { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-sm); }
 .mission-modes .live-modes span { color: var(--muted); font-size: .74rem; margin-right: 4px; }
+.camera-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); color: var(--muted); font-size: .76rem; }
+.camera-bar span { flex: 1 1 320px; }
+
+/* Cytoscape migration graph */
+.migration-canvas { height: 420px; margin: 0 var(--space-md); border: 1px solid var(--line); border-radius: 6px; background:
+  radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 0) 0 0 / 18px 18px, var(--inset); }
+.migration-panel .actions { align-items: center; }
+.migration-scrub { min-width: 220px; }
+.legend .blocked-key { background: transparent; border: 2px dashed #b5574a; }

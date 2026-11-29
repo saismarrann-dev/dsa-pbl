@@ -1,4 +1,5 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { loadDirector } from '../lib/theatreDirector.js';
 import { Intro, SimulationControls } from './Dashboard.jsx';
 import Icon from '../components/Icon.jsx';
 import { describe, useTrace } from '../lib/trace.js';
@@ -104,8 +105,40 @@ function SkylineHud({ snap, trace }) {
   </>;
 }
 
+function CameraBar({ cinematic, editing, busy, onCinematic, onEdit }) {
+  return <div className="camera-bar">
+    <label className="check-toggle"><input type="checkbox" checked={cinematic} disabled={busy} onChange={onCinematic} /> Cinematic camera</label>
+    <button type="button" className="button subtle" disabled={busy} aria-pressed={editing} onClick={onEdit}>{editing ? 'Close shot editor' : 'Edit shots'}</button>
+    <span>{cinematic
+      ? 'The camera cuts to the core on each dispatch, pans to the I/O belt on blocks and wake-ups, and tilts to the halo when a process exits. Shots are Theatre.js objects; Edit shots opens Theatre Studio to reframe them.'
+      : 'Turn on the cinematic camera to let engine events direct the shots.'}</span>
+  </div>;
+}
+
 function TraceView({ view, state, trace, liveIndex }) {
   const player = useTracePlayer(trace, liveIndex);
+  const [cinematic, setCinematic] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [director, setDirector] = useState(null);
+  const [loadingDirector, setLoadingDirector] = useState(false);
+  useEffect(() => () => director?.showEditor(false), [director]);
+  useEffect(() => { if (view !== 'orbit' && editing) { director?.showEditor(false); setEditing(false); } }, [view, editing, director]);
+  async function ensureDirector() {
+    if (director) return director;
+    setLoadingDirector(true);
+    try { const loaded = await loadDirector(); setDirector(loaded); return loaded; } finally { setLoadingDirector(false); }
+  }
+  async function toggleCinematic() {
+    if (cinematic) { setCinematic(false); return; }
+    await ensureDirector();
+    setCinematic(true);
+  }
+  async function toggleEditing() {
+    const loaded = await ensureDirector();
+    loaded.showEditor(!editing);
+    if (!editing) setCinematic(true);
+    setEditing(!editing);
+  }
   const snap = useMemo(() => snapshot(trace, player.index, state.processes), [trace, player.index, state.processes]);
   const sound = useSonification(snap, player.index);
   const stepMs = player.follow ? 280 : 850 / player.speed;
@@ -118,12 +151,13 @@ function TraceView({ view, state, trace, liveIndex }) {
           <span className={`event-kind ${e.kind.toLowerCase()}`}>{eventKinds[e.kind]}</span>{describe(e, trace, state.processes)}</li>)
           : <li className="quiet">{snap.step.ran ? `P${snap.step.ran} runs one more unit.` : 'Waiting for the next step.'}</li>}
       </ul>
-    </section> : <section className="orbit-stage" aria-label={view === 'orbit' ? 'Process orbit: three-dimensional view of every process state' : 'Waiting skyline: three-dimensional view of waiting time per process'}>
+    </section> : <>{view === 'orbit' && <CameraBar cinematic={cinematic} editing={editing} busy={loadingDirector} onCinematic={toggleCinematic} onEdit={toggleEditing} />}
+    <section className="orbit-stage" aria-label={view === 'orbit' ? 'Process orbit: three-dimensional view of every process state' : 'Waiting skyline: three-dimensional view of waiting time per process'}>
       <Suspense fallback={<p className="loading">Loading the 3D scene…</p>}>
-        {view === 'orbit' ? <ProcessOrbit snap={snap} index={player.index} /> : <WaitSkyline trace={trace} index={player.index} processes={state.processes} />}
+        {view === 'orbit' ? <ProcessOrbit snap={snap} index={player.index} director={cinematic ? director : null} /> : <WaitSkyline trace={trace} index={player.index} processes={state.processes} />}
       </Suspense>
       {view === 'orbit' ? <Hud snap={snap} trace={trace} processes={state.processes} /> : <SkylineHud snap={snap} trace={trace} />}
-    </section>}
+    </section></>}
     <p className="orbit-note">{notes[view]} Everything is drawn from the C engine's trace, so scrubbing and replay show exactly what the scheduler did. With sound on, each process plays its own note while it holds the CPU.</p>
   </>;
 }
