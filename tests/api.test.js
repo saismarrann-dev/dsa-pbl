@@ -220,6 +220,13 @@ test('engine-side lanes, events, and rankings agree with the engine metrics', as
         assert.equal(total('READY') + total('SWITCH'), p.waiting, `${algorithm} P${p.pid} waiting`);
       }
       for (const event of trace.events.filter(e => e.kind === 'DISPATCH')) assert.equal(event.ranked[0].pid, event.pid);
+      for (const [i, step] of trace.steps.entries()) {
+        const ranks = step.p.map(row => row[5]).filter(rank => rank >= 0).sort((a, b) => a - b);
+        assert.deepEqual(ranks, [...ranks.keys()]);
+        assert.equal(ranks.length, step.ready);
+        const next = trace.steps[i + 1];
+        if (next?.dispatch) assert.equal(trace.pids[step.p.findIndex(row => row[5] === 0)], next.dispatch);
+      }
       assert.equal(trace.events.filter(e => e.kind === 'COMPLETE').length, run.processes.length);
       assert.equal(run.overhead, switchCost * run.metrics.switches);
     }

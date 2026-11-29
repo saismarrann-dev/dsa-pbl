@@ -13,6 +13,8 @@
     "test": "make test && make engine && node --test tests/api.test.js"
   },
   "dependencies": {
+    "@react-three/fiber": "^9.8.2",
+    "@react-three/postprocessing": "^3.2.2",
     "@xyflow/react": "^13.0.3",
     "d3": "^7.9.2",
     "express": "5.2.1",
@@ -20,10 +22,12 @@
     "matter-js": "^0.20.0",
     "motion": "^14.14.0",
     "pixi.js": "^8.23.0",
+    "postprocessing": "^6.39.6",
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "recharts": "3.8.1",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "tone": "^15.1.22"
   },
   "devDependencies": {
     "vite": "7.3.7"

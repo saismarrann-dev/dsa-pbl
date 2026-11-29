@@ -76,3 +76,32 @@
   .sidebar-toggle { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .shell { transition: none; } }
+
+/* Mission Control: trace player and Process Orbit */
+.player { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); padding: var(--space-sm) var(--space-md); }
+.player-buttons { display: flex; align-items: center; gap: var(--space-xs); }
+.player-scrub { flex: 1 1 280px; display: grid; gap: 4px; font: 600 .74rem var(--mono); color: var(--text); }
+.player-scrub em { font-style: normal; color: var(--accent); margin-left: 6px; }
+.player-scrub input { width: 100%; accent-color: var(--accent); }
+.player-speed { display: inline-flex; align-items: center; gap: var(--space-xs); font-size: .76rem; color: var(--muted); }
+.button.sound-on { background: var(--tint); border-color: var(--accent-border); color: var(--accent); }
+
+.orbit-stage { position: relative; height: clamp(440px, 68vh, 720px); border-radius: 6px; overflow: hidden; background: #0b1310; border: 1px solid #1d2b24; }
+.orbit-stage canvas { display: block; cursor: grab; }
+.orbit-stage canvas:active { cursor: grabbing; }
+.orbit-stage .loading { color: #a9c2b5; }
+.hud { position: absolute; margin: 0; color: #dce8e1; font-size: .78rem; line-height: 1.45; pointer-events: none; }
+.hud-top { top: 16px; left: 18px; display: grid; gap: 2px; }
+.hud-top strong { font: 650 1.05rem var(--mono); color: #f1f6f3; }
+.hud-top span { color: #a9c2b5; }
+.hud-legend { top: 16px; right: 18px; display: grid; gap: 4px; padding: 10px 12px; border-radius: 6px; background: rgba(11, 19, 16, .62); border: 1px solid rgba(143, 211, 176, .16); }
+.hud-legend div { display: grid; grid-template-columns: 88px auto; gap: 8px; }
+.hud-legend dt { color: #8fd3b0; }
+.hud-legend dd { margin: 0; color: #c9d9d0; }
+.hud-events { bottom: 16px; left: 18px; right: 18px; list-style: none; padding: 0; display: grid; gap: 6px; max-width: 760px; }
+.hud-events li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 7px 10px; border-radius: 5px; background: rgba(11, 19, 16, .72); }
+.hud-events li.quiet { display: block; color: #a9c2b5; }
+.hud-events .event-kind { background: rgba(255, 255, 255, .06); }
+.hud-events .event-kind.arrive, .hud-events .event-kind.idle { color: #b8c7bf; }
+.orbit-note { color: var(--muted); font-size: .78rem; max-width: 80ch; }
+@media (max-width: 760px) { .hud-legend { display: none; } }

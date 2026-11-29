@@ -464,10 +464,15 @@ static void trace_record(const Simulation *sim, int ran, int loading, int dispat
     printf(",\"dispatch\":");
     nullable_pid(dispatched);
     printf(",\"switches\":%d,\"ready\":%d,\"waiting\":%d,\"p\":[",sim->switches,sim->ready,waiting);
+    /* rank = position in the engine's own dispatch order, or -1 when not ready */
+    RankEntry ranked[MAX_PROCESSES];
+    int count = sim_rank_ready(sim,ranked);
     for (int i = 0; i < sim->total; i++) {
         const Process *p = &sim->processes[i];
-        printf("%s[%d,%d,%.3f,%d,%d]", i ? "," : "",(int)p->state,p->remaining,(double)p->vruntime/VR_SCALE,
-               p->state == READY ? sim_effective_priority(sim,p) : p->priority,p->level);
+        int rank = -1;
+        for (int r = 0; r < count; r++) if (ranked[r].process == p) rank = r;
+        printf("%s[%d,%d,%.3f,%d,%d,%d]", i ? "," : "",(int)p->state,p->remaining,(double)p->vruntime/VR_SCALE,
+               p->state == READY ? sim_effective_priority(sim,p) : p->priority,p->level,rank);
     }
     printf("]}");
 }
