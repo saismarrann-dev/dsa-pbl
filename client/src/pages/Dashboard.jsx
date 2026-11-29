@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { motion } from 'motion/react';
 import Icon from '../components/Icon.jsx';
 import ProcessTable from '../components/ProcessTable.jsx';
 import ReadyStructure, { nextReady, readyInfo } from '../visualizers/ReadyStructure.jsx';
 import CpuPipeline from '../visualizers/CpuPipeline.jsx';
 import OsFlowPipeline from '../visualizers/OsFlowPipeline.jsx';
+import StateDiagram from '../visualizers/StateDiagram.jsx';
+import { LastStep } from '../components/EventLog.jsx';
+import { useTrace } from '../lib/trace.js';
 
 export const algorithms = { CFS: 'CFS-inspired', FCFS: 'First Come, First Served', RR: 'Round Robin', SJF: 'Shortest Job First', PRIORITY: 'Priority with Aging' };
 
@@ -73,32 +75,40 @@ export default function Dashboard({ state, busy, mutate, openDialog, editProcess
   const candidate = state.processes.find(p => p.pid === nextReady(state));
   const nextEvent = state.structures.future[0];
   const info = readyInfo[state.algorithm];
-  return <>
-    <div className="overview-banner">
+  const { trace, index } = useTrace(state);
+  return <div className="wayfind-page wayfind-overview">
+    <div className="overview-banner wayfind-overview-head">
       <Intro title="Simulation" description="Run a workload one CPU step at a time.">
         <button className="button" onClick={() => setPage('performance')}><Icon name="chart" /> Compare policies</button>
       </Intro>
+      <span className={`wayfind-run-state ${state.status.toLowerCase()}`}>{statuses[state.status]}</span>
+    </div>
+    <div className="wayfind-run-strip" aria-label="Live scheduler state">
       <div className="overview-lanes" aria-label="Simulation flow">
-        <span><small>FUTURE EVENTS</small><strong>{state.structures.future.length}</strong></span>
+        <span><small>Future events</small><strong>{state.structures.future.length}</strong></span>
         <Icon name="right" />
-        <span><small>READY SET</small><strong>{state.ready}</strong></span>
+        <span><small>Ready set</small><strong>{state.ready}</strong></span>
         <Icon name="right" />
-        <motion.span key={running ? running.pid : 'idle'} initial={{ scale: 0.92 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 450, damping: 24 }}>
+        <span key={running ? running.pid : 'idle'}>
           <small>CPU</small><strong>{running ? `P${running.pid}` : 'Idle'}</strong>
-        </motion.span>
+        </span>
         <Icon name="right" />
-        <span><small>COMPLETED</small><strong>{state.completed}/{state.total}</strong></span>
+        <span><small>Completed</small><strong>{state.completed}/{state.total}</strong></span>
       </div>
     </div>
+    <SimulationControls {...{ state, busy, mutate, openDialog }} />
     <div className="toolbar pipeline-toggle-bar">
       <div className="segmented" aria-label="Pipeline view mode">
         <button type="button" aria-pressed={pipelineView === 'silicon'} onClick={() => setPipelineView('silicon')}>Silicon Core</button>
         <button type="button" aria-pressed={pipelineView === 'flow'} onClick={() => setPipelineView('flow')}>Interactive Flow Graph</button>
+        <button type="button" aria-pressed={pipelineView === 'states'} onClick={() => setPipelineView('states')}>Process State Model</button>
       </div>
     </div>
-    {pipelineView === 'silicon'
-      ? <CpuPipeline state={state} running={running} candidate={candidate} nextEvent={nextEvent} />
-      : <OsFlowPipeline state={state} running={running} candidate={candidate} nextEvent={nextEvent} />}
+    {pipelineView === 'silicon' && <CpuPipeline state={state} running={running} candidate={candidate} nextEvent={nextEvent} />}
+    {pipelineView === 'flow' && <OsFlowPipeline state={state} running={running} candidate={candidate} nextEvent={nextEvent} />}
+    {pipelineView === 'states' && <section className="panel"><StateDiagram state={state} trace={trace} index={index} compact /></section>}
+    {trace && state.total > 0 && <LastStep state={state} trace={trace} index={index} />}
+    <MetricCards state={state} />
     <section className="panel workload-preset toolbar" aria-label="Workload presets">
       <div><h2>Workload presets</h2><p>{presets[preset][1]}</p></div>
       <div className="actions">
@@ -109,8 +119,6 @@ export default function Dashboard({ state, busy, mutate, openDialog, editProcess
         <button className="button subtle" disabled={busy || !state.total || state.status !== 'INITIAL'} onClick={() => mutate('/simulation/clear')}>Clear workload</button>
       </div>
     </section>
-    <SimulationControls {...{ state, busy, mutate, openDialog }} />
-    <MetricCards state={state} />
     <div className="overview-grid">
       <section className="panel">
         <div className="panel-heading toolbar">
@@ -123,8 +131,8 @@ export default function Dashboard({ state, busy, mutate, openDialog, editProcess
         <div className="panel-heading"><h2>Scheduler activity</h2><p>{algorithms[state.algorithm]}</p></div>
         <dl className="activity-stats">
           <div><dt>Run status</dt><dd><span className={`tag ${state.status.toLowerCase()}`}><i />{statuses[state.status]}</span></dd></div>
-          <div><dt>Current CPU process</dt><dd>{running ? `P${running.pid} · ${running.name}` : 'Idle'}</dd></div>
-          <div><dt>Next ready candidate</dt><dd>{candidate ? `P${candidate.pid} · ${candidate.name}` : '—'}</dd></div>
+          <div><dt>Current CPU process</dt><dd>{running ? `P${running.pid} , ${running.name}` : 'Idle'}</dd></div>
+          <div><dt>Next ready candidate</dt><dd>{candidate ? `P${candidate.pid} , ${candidate.name}` : '—'}</dd></div>
           <div><dt>Next arrival / wake-up</dt><dd>{nextEvent ? `P${nextEvent.pid} at t=${nextEvent.key}` : '—'}</dd></div>
           <div><dt>Context switches</dt><dd className="numeric">{state.metrics.switches}</dd></div>
         </dl>
@@ -132,5 +140,5 @@ export default function Dashboard({ state, busy, mutate, openDialog, editProcess
     </div>
     <ProcessTable processes={state.processes} editable={state.status === 'INITIAL'} busy={busy}
       edit={editProcess} remove={pid => mutate(`/processes/${pid}`, 'DELETE')} />
-  </>;
+  </div>;
 }

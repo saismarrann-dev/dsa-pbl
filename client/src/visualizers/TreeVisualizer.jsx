@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { select } from 'd3-selection';
 import { zoom, zoomIdentity } from 'd3-zoom';
-import gsap from 'gsap';
 import Icon from '../components/Icon.jsx';
 
 const eventLabels = {
@@ -54,14 +53,6 @@ export function TreeGraph({ frame, previous }) {
     return () => { select(svg).on('.zoom', null); };
   }, [layout?.width, layout?.height]);
 
-  useEffect(() => {
-    if (!svgRef.current || !frame) return;
-    const nodes = svgRef.current.querySelectorAll('.graph-node');
-    if (nodes.length) {
-      gsap.fromTo(nodes, { opacity: 0.72 }, { opacity: 1, duration: 0.26, stagger: 0.015, ease: 'power2.out' });
-    }
-  }, [frame]);
-
   if (!layout && !removed) return <div className="tree-empty"><Icon name="tree" size={30} /><span>The runnable tree is empty.</span></div>;
 
   const width = layout?.width ?? 420;
@@ -83,14 +74,14 @@ export function TreeGraph({ frame, previous }) {
         </g>}
         {layout?.nodes.map(node => <g key={node.pid} className="graph-node"
           data-inserted={frame.event === 'INSERTION' && frame.pivot === node.pid ? 'true' : undefined} style={{ transform: `translate(${node.x}px, ${node.y}px)` }}>
-          <title>{`P${node.pid} · ${node.color} · vruntime ${node.vruntime}${node.pid === frame.root ? ' · Root' : ''}${node.pid === frame.minimum ? ' · Minimum' : ''}`}</title>
+          <title>{`P${node.pid} , ${node.color} , vruntime ${node.vruntime}${node.pid === frame.root ? ' , Root' : ''}${node.pid === frame.minimum ? ' , Minimum' : ''}`}</title>
           {node.pid === frame.minimum && <circle className="min-ring" r="27" />}
           {node.pid === frame.pivot && <circle className="pivot-ring" r="31" />}
           <circle className={`node-depth ${node.color.toLowerCase()}`} r="22" cx="3" cy="4" />
           <circle className={node.color.toLowerCase()} r="22" />
           <text className="graph-pid" textAnchor="middle" dominantBaseline="central" fontSize={node.pid > 9999 ? 8 : 11}>P{node.pid}</text>
           <text className="graph-vruntime" y="39" textAnchor="middle">vr {Number(node.vruntime.toFixed(2))}</text>
-          {node.pid === frame.root && <text className="graph-root" y="-30" textAnchor="middle">ROOT</text>}
+          {node.pid === frame.root && <text className="graph-root" y="-30" textAnchor="middle">Root</text>}
         </g>)}
       </g>
     </svg>
@@ -128,7 +119,7 @@ export default function TreeVisualizer({ state, replay = false }) {
     </div>
     {replay && <div className="replay">
       <div className="toolbar">
-        <div><strong>{describeEvent(frame)}{frame?.pivot ? ` · P${frame.pivot}` : ''}</strong>
+        <div><strong>{describeEvent(frame)}{frame?.pivot ? ` , P${frame.pivot}` : ''}</strong>
           <p>{index === null ? (frames.length ? `${frames.length} snapshots in the latest trace` : 'No balancing events recorded yet') : `Frame ${index + 1} of ${frames.length}`}</p></div>
         <div className="actions">
           <button type="button" className="button" onClick={() => show(null)} disabled={index === null}>Live view</button>
@@ -148,7 +139,7 @@ export default function TreeVisualizer({ state, replay = false }) {
       </label>}
       {!!frames.length && <div className="frame-list" aria-label="Tree replay frames">{frames.map((item, i) =>
         <button type="button" aria-pressed={i === index} key={i} onClick={() => show(i)}>
-          {i + 1}. {describeEvent(item)}{item.pivot ? ` · P${item.pivot}` : ''}
+          {i + 1}. {describeEvent(item)}{item.pivot ? ` , P${item.pivot}` : ''}
         </button>)}</div>}
     </div>}
   </div>;

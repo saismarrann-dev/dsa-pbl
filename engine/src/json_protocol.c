@@ -325,7 +325,7 @@ static void process_json(const Process *p) {
            "\"weight\":%d,\"vruntime\":%.6f,\"blockAt\":%d,\"ioTime\":%d",
            process_state_name(p->state),p->arrival,p->burst,p->remaining,p->priority,p->weight,
            (double)p->vruntime/VR_SCALE,p->block_at,p->io_time);
-    printf(",\"dispatches\":%d",p->dispatches);
+    printf(",\"dispatches\":%d,\"executed\":%d",p->dispatches,p->burst - p->remaining);
     if (p->first_run >= 0) printf(",\"response\":%d",p->first_run - p->arrival);
     else printf(",\"response\":null");
     if (p->completion >= 0) {
@@ -356,6 +356,17 @@ static void priority_json(const Simulation *sim) {
     putchar(']');
 }
 
+static void timeline_json(const Simulation *sim) {
+    printf("\"timeline\":[");
+    for (int i = 0; i < sim->timeline_count; i++) {
+        Segment segment = sim->timeline[i];
+        printf("%s{\"pid\":",i ? "," : "");
+        nullable_pid(segment.pid);
+        printf(",\"start\":%d,\"end\":%d}",segment.start,segment.end);
+    }
+    putchar(']');
+}
+
 static void state_json(const Simulation *sim, int steps) {
     printf("{\"ok\":true,\"simulationTime\":%d,\"algorithm\":\"%s\",\"status\":\"%s\","
            "\"quantum\":%d,\"total\":%d,\"ready\":%d,\"completed\":%d,\"runningProcess\":",
@@ -364,14 +375,9 @@ static void state_json(const Simulation *sim, int steps) {
     nullable_pid(sim->running ? sim->running->pid : 0);
     printf(",\"canStepBack\":%s,\"processes\":",steps > 0 ? "true" : "false");
     processes_json(sim);
-    printf(",\"timeline\":[");
-    for (int i = 0; i < sim->timeline_count; i++) {
-        Segment segment = sim->timeline[i];
-        printf("%s{\"pid\":",i ? "," : "");
-        nullable_pid(segment.pid);
-        printf(",\"start\":%d,\"end\":%d}",segment.start,segment.end);
-    }
-    printf("],\"metrics\":");
+    printf(",");
+    timeline_json(sim);
+    printf(",\"metrics\":");
     metric_json(sim_metrics(sim));
     putchar(',');
     trees_json(sim);
@@ -394,9 +400,56 @@ static void compare_json(const Simulation *live) {
         metric_json(sim_metrics(copy));
         printf(",\"busy\":%d,\"idle\":%d,\"processes\":",copy->busy,copy->time-copy->busy);
         processes_json(copy);
+        putchar(',');
+        timeline_json(copy);
         putchar('}');
     }
     puts("]}");
+    free(copy);
+}
+
+
+enum { MAX_TRACE_STEPS = 4096 };
+
+/* One compact record per scheduler step: [state, remaining, vruntime, effective priority,
+   ready order] for each process in workload order. Index 0 is the state before any step. */
+static void trace_record(const Simulation *sim, int ran, bool dispatched) {
+    printf("{\"t\":%d,\"ran\":",sim->time);
+    nullable_pid(ran);
+    printf(",\"dispatch\":%s,\"switches\":%d,\"ready\":%d,\"minVruntime\":%.3f,\"p\":[",
+           dispatched ? "true" : "false",sim->switches,sim->ready,(double)sim->min_vruntime/VR_SCALE);
+    for (int i = 0; i < sim->total; i++) {
+        const Process *p = &sim->processes[i];
+        printf("%s[%d,%d,%.3f,%d,%d]", i ? "," : "",(int)p->state,p->remaining,(double)p->vruntime/VR_SCALE,
+               p->state == READY ? sim_effective_priority(sim,p) : p->priority,
+               p->state == READY ? p->ready_sequence : -1);
+    }
+    printf("]}");
+}
+
+static void trace_json(const Simulation *live) {
+    Simulation *copy = malloc(sizeof *copy);
+    if (!copy) { error("INTERNAL","Unable to allocate trace workspace"); return; }
+    sim_init(copy);
+    copy->trace = false;
+    sim_reset(copy,live->algorithm,live->quantum);
+    for (int i = 0; i < live->total; i++) sim_add(copy,live->processes[i]);
+    printf("{\"ok\":true,\"algorithm\":\"%s\",\"quantum\":%d,\"pids\":[",
+           algorithm_names[copy->algorithm],copy->quantum);
+    for (int i = 0; i < copy->total; i++) printf("%s%d", i ? "," : "",copy->processes[i].pid);
+    printf("],\"steps\":[");
+    trace_record(copy,0,false);
+    int steps = 0;
+    while (copy->total && copy->status != DONE && steps < MAX_TRACE_STEPS) {
+        bool idle_cpu = copy->running == NULL;
+        int busy = copy->busy;
+        sim_step(copy);
+        steps++;
+        int ran = copy->busy > busy ? copy->timeline[copy->timeline_count-1].pid : 0;
+        putchar(',');
+        trace_record(copy,ran,idle_cpu && ran);
+    }
+    printf("],\"truncated\":%s}\n", copy->total && copy->status != DONE ? "true" : "false");
     free(copy);
 }
 
@@ -613,6 +666,7 @@ static void dispatch(Simulation *sim, Lab *lab, StepHistory *history, const Obje
         return;
     }
     if (strcmp(op,"compare") == 0) { compare_json(sim); return; }
+    if (strcmp(op,"trace") == 0) { trace_json(sim); return; }
     if (strcmp(op,"tick") == 0) {
         if (sim->status == ACTIVE) advance(sim,history);
         printf("{\"ok\":true,\"status\":\"%s\"}\n",status_names[sim->status]);

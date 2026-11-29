@@ -2,6 +2,7 @@ import { memo, useEffect, useState } from 'react';
 import { request } from '../services/api.js';
 import { Intro, algorithms } from './Dashboard.jsx';
 import Icon from '../components/Icon.jsx';
+import PolicyGanttRace from '../charts/PolicyGanttRace.jsx';
 import { CompletionChart, CpuTimeChart, formatMetric, ProcessChart, SummaryChart } from '../charts/ComparisonCharts.jsx';
 import { policyColors, processComparison, processMetrics, summarize, summaryMetrics } from '../charts/comparisonData.js';
 
@@ -95,6 +96,7 @@ function Performance({ state }) {
     </section>
     {current?.error && <p role="alert" className="error banner">{current.error}</p>}
     {runs.length ? <>
+      <PolicyGanttRace runs={runs} processes={state.processes} policyLabel={policyLabel} />
       <section className="analytics-section">
         <header><h2>Workload outcomes</h2><p>Compare latency, CPU efficiency, and fairness across policies.</p></header>
         <div className="analytics-grid">

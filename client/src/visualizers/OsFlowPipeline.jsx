@@ -12,7 +12,7 @@ export default function OsFlowPipeline({ state, running, candidate, nextEvent })
       data: {
         label: (
           <div className="rf-node">
-            <small>EVENT HEAP</small>
+            <small>Event heap</small>
             <strong>{state.structures.future.length} pending</strong>
             <span>{nextEvent ? `Next: P${nextEvent.pid} @ t=${nextEvent.key}` : 'No arrivals'}</span>
           </div>
@@ -25,7 +25,7 @@ export default function OsFlowPipeline({ state, running, candidate, nextEvent })
       data: {
         label: (
           <div className="rf-node">
-            <small>READY · {state.algorithm}</small>
+            <small>Ready set: {state.algorithm}</small>
             <strong>{state.ready} waiting</strong>
             <span>{candidate ? `Next: P${candidate.pid}` : 'Empty'}</span>
           </div>
@@ -38,8 +38,8 @@ export default function OsFlowPipeline({ state, running, candidate, nextEvent })
       data: {
         label: (
           <div className={`rf-node rf-cpu ${running ? 'active' : ''}`}>
-            <small>CPU CORE 0</small>
-            <strong>{running ? `P${running.pid} · ${running.name}` : 'Idle'}</strong>
+            <small>CPU core 0</small>
+            <strong>{running ? `P${running.pid}: ${running.name}` : 'Idle'}</strong>
             <span>{running ? `${running.executed}/${running.burst} units` : `t = ${state.simulationTime}`}</span>
           </div>
         )
@@ -51,7 +51,7 @@ export default function OsFlowPipeline({ state, running, candidate, nextEvent })
       data: {
         label: (
           <div className="rf-node">
-            <small>I/O WAIT DEVICE</small>
+            <small>I/O wait device</small>
             <strong>{blocked.length} blocked</strong>
             <span>{blocked.length ? blocked.map(p => `P${p.pid}`).join(', ') : 'Idle'}</span>
           </div>
@@ -64,7 +64,7 @@ export default function OsFlowPipeline({ state, running, candidate, nextEvent })
       data: {
         label: (
           <div className="rf-node rf-done">
-            <small>COMPLETED</small>
+            <small>Completed</small>
             <strong>{state.completed} / {state.total}</strong>
             <span>{state.metrics.utilization.toFixed(1)}% CPU util</span>
           </div>
@@ -74,15 +74,16 @@ export default function OsFlowPipeline({ state, running, candidate, nextEvent })
   ], [state, running, candidate, nextEvent, blocked]);
 
   const edges = useMemo(() => {
-    const activeStroke = '#285c4c';
-    const idleStroke = '#b8b2a4';
+    const activeStroke = 'var(--color-accent)';
+    const idleStroke = 'var(--color-ink-rule)';
+    const ioStroke = 'var(--color-error)';
     return [
       {
         id: 'e-future-ready',
         source: 'future',
         target: 'ready',
         label: 'admit',
-        animated: state.structures.future.length > 0,
+          animated: false,
         style: { stroke: state.structures.future.length ? activeStroke : idleStroke, strokeWidth: 2 },
         markerEnd: { type: MarkerType.ArrowClosed, color: state.structures.future.length ? activeStroke : idleStroke }
       },
@@ -91,7 +92,7 @@ export default function OsFlowPipeline({ state, running, candidate, nextEvent })
         source: 'ready',
         target: 'cpu',
         label: 'dispatch',
-        animated: Boolean(running || state.ready > 0),
+          animated: false,
         style: { stroke: running || state.ready ? activeStroke : idleStroke, strokeWidth: 2.2 },
         markerEnd: { type: MarkerType.ArrowClosed, color: running || state.ready ? activeStroke : idleStroke }
       },
@@ -100,16 +101,16 @@ export default function OsFlowPipeline({ state, running, candidate, nextEvent })
         source: 'cpu',
         target: 'io',
         label: 'I/O block',
-        animated: blocked.length > 0,
-        style: { stroke: blocked.length ? '#b4622b' : idleStroke, strokeWidth: 1.8 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: blocked.length ? '#b4622b' : idleStroke }
+          animated: false,
+        style: { stroke: blocked.length ? ioStroke : idleStroke, strokeWidth: 1.8 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: blocked.length ? ioStroke : idleStroke }
       },
       {
         id: 'e-io-ready',
         source: 'io',
         target: 'ready',
         label: 'wake-up',
-        animated: blocked.length > 0,
+          animated: false,
         style: { stroke: blocked.length ? activeStroke : idleStroke, strokeWidth: 1.8 },
         markerEnd: { type: MarkerType.ArrowClosed, color: blocked.length ? activeStroke : idleStroke }
       },
@@ -118,7 +119,7 @@ export default function OsFlowPipeline({ state, running, candidate, nextEvent })
         source: 'cpu',
         target: 'done',
         label: 'retire',
-        animated: state.completed > 0,
+          animated: false,
         style: { stroke: state.completed ? activeStroke : idleStroke, strokeWidth: 2 },
         markerEnd: { type: MarkerType.ArrowClosed, color: state.completed ? activeStroke : idleStroke }
       }
@@ -135,7 +136,7 @@ export default function OsFlowPipeline({ state, running, candidate, nextEvent })
         proOptions={{ hideAttribution: true }}
         nodesConnectable={false}
       >
-        <Background gap={18} size={1} color="#d8d2c5" />
+        <Background gap={18} size={1} color="var(--color-rule)" />
         <Controls showInteractive={false} />
       </ReactFlow>
     </div>

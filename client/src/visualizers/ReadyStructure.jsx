@@ -92,14 +92,12 @@ function HeapView({ entries, names }) {
                 exit={{ opacity: 0, scale: 0.3 }}
                 transition={chipSpring}
                 className={`heap-node ${isRoot ? 'root' : ''}`}>
-                <title>{`P${pid} · ${names.get(pid) ?? ''} · burst ${key} · index ${i}`}</title>
-                {isRoot && <motion.circle r="27" className="heap-root-halo"
-                  animate={{ scale: [1, 1.12, 1], opacity: [0.85, 0.35, 0.85] }}
-                  transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }} />}
+                <title>{`P${pid} , ${names.get(pid) ?? ''} , burst ${key} , index ${i}`}</title>
+                {isRoot && <circle r="27" className="heap-root-halo" />}
                 <circle r="21" className="heap-circle" />
                 <text className="heap-pid" textAnchor="middle" dominantBaseline="central" y="-3">P{pid}</text>
                 <text className="heap-key" textAnchor="middle" y="11">{key}u</text>
-                {isRoot && <text className="heap-root-tag" textAnchor="middle" y="-29">MIN · NEXT</text>}
+                {isRoot && <text className="heap-root-tag" textAnchor="middle" y="-29">Minimum, next</text>}
               </motion.g>;
             })}
           </AnimatePresence>
@@ -126,8 +124,8 @@ function RingBufferView({ circular, names }) {
         <polygon points={`${cx - 5},${cy - radius + 28} ${cx + 5},${cy - radius + 28} ${cx},${cy - radius + 18}`} className="ring-pointer-head" />
       </motion.g>
       <circle cx={cx} cy={cy} r="28" className="ring-hub" />
-      <text x={cx} y={cy - 4} textAnchor="middle" className="ring-hub-label">FRONT</text>
-      <text x={cx} y={cy + 11} textAnchor="middle" className="ring-hub-slot">SLOT {circular.front}</text>
+      <text x={cx} y={cy - 4} textAnchor="middle" className="ring-hub-label">Front</text>
+      <text x={cx} y={cy + 11} textAnchor="middle" className="ring-hub-slot">Slot {circular.front}</text>
       {Array.from({ length: cap }, (_, slot) => {
         const a = slotAngle(slot);
         const x = cx + Math.cos(a) * radius;
@@ -140,7 +138,7 @@ function RingBufferView({ circular, names }) {
             {entry && <motion.g key={entry.pid}
               initial={{ scale: 0.3, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.3, opacity: 0 }}
               transition={chipSpring}>
-              <title>{`Slot ${slot} · P${entry.pid} (${names.get(entry.pid) ?? ''})`}</title>
+              <title>{`Slot ${slot} , P${entry.pid} (${names.get(entry.pid) ?? ''})`}</title>
               <circle r="18" className={`ring-slot-fill ${entry.order === 0 ? 'next' : ''}`} />
               <text textAnchor="middle" dominantBaseline="central" className="ring-slot-pid">P{entry.pid}</text>
             </motion.g>}
@@ -165,7 +163,7 @@ export default function ReadyStructure({ state, replay = false }) {
       <tbody><AnimatePresence>{priorityQueue.map(({ pid, base, effective, wait }, i) => <motion.tr key={pid} layout
         initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }}
         transition={chipSpring}>
-        <td className="numeric">{i === 0 ? 'NEXT' : i + 1}</td>
+        <td className="numeric">{i === 0 ? 'Next' : i + 1}</td>
         <td><span className="process-cell"><code>P{pid}</code>{names.get(pid)}</span></td>
         <td className="numeric">{base}</td><td className="numeric">{effective}</td><td className="numeric">{wait}</td>
       </motion.tr>)}</AnimatePresence></tbody>
@@ -176,7 +174,7 @@ export default function ReadyStructure({ state, replay = false }) {
   return <div className="ready-lane-wrap">
     <ol className="ready-lane"><AnimatePresence mode="popLayout">{entries.map(({ pid }, i) =>
       <motion.li key={pid} layout transition={chipSpring}><ReadyChip pid={pid} names={names} next={i === 0}
-        label={i === 0 ? 'FRONT · NEXT' : i === entries.length - 1 ? 'TAIL' : `POSITION ${i + 1}`}
+        label={i === 0 ? 'Front, next' : i === entries.length - 1 ? 'Tail' : `Position ${i + 1}`}
         detail={null} /></motion.li>)}</AnimatePresence></ol>
   </div>;
 }

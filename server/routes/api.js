@@ -32,6 +32,7 @@ export function apiRouter(bridge) {
   });
   router.get('/simulation/statistics', async (_req, res) => res.json({ metrics: (await state()).metrics }));
   router.get('/simulation/comparison', send({ op: 'compare' }));
+  router.get('/simulation/trace', send({ op: 'trace' }));
   for (const op of ['start', 'pause', 'resume', 'step', 'back', 'reset', 'sample', 'clear']) {
     router.post(`/simulation/${op}`, send({ op }));
   }

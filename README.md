@@ -34,6 +34,10 @@ Open [http://127.0.0.1:3001](http://127.0.0.1:3001). Press Ctrl+C to stop the se
 6. Use the pencil in **Overview → Process workload** to edit inputs. Saving after a run starts requires **Save & rewind**, which reruns from time zero on your next Start. Load the **CPU convoy**, **Interactive & I/O**, or **Priority aging** preset to study a specific case.
 7. In **Data Structure Lab**, **Live** shows the current simulation and **Example** loads sample entries for the selected structure. In **Sandbox**, insert tree keys `(0, 1)`, `(0, 2)`, and `(0, 3)` to trigger a left rotation. Insert P1 and P18 into the hash table to demonstrate a collision. In the circular queue, enqueue and dequeue repeatedly to watch the front slot wrap around.
 
+8. Open **Process Lifecycle** to watch tokens move through the five-state model (New, Ready, Running, Blocked, Exit). The kernel event log explains every dispatch with the policy's ranking of the ready set, and **Show your work** derives turnaround, waiting, response, utilization, and Jain fairness from raw timestamps.
+9. On **CPU Timeline**, the process state lanes show what every process was doing at each moment. Striped (ready) time is exactly the waiting time. The charts below show ready-queue length and the policy's own key over time: the CFS virtual-runtime race, aging under Priority, or remaining burst.
+10. **Scheduler Inspector → Why this process next?** ranks the current ready set by the policy key and explains ties. **Performance → Same jobs, different schedules** draws all five policies' CPU timelines on one axis.
+
 **Overview** shows the complete workload and CPU activity. **Scheduler Inspector** shows the active policy’s internal ready structure, the next candidate, and available counters. The inspector includes balancing replay for CFS.
 
 ## Architecture
@@ -83,6 +87,7 @@ The simulator supports up to 32 processes. Names are limited to 64 UTF-8 bytes, 
 | POST | `/api/simulation/algorithm` | Configure `algorithm` and optional `quantum` |
 | POST | `/api/simulation/sample`, `clear`, `workload` | Load the sample, clear the workload, or load a named `preset` |
 | GET | `/api/simulation/state`, `tree`, `statistics`, `comparison` | Inspect engine results |
+| GET | `/api/simulation/trace` | Step-by-step replay of the workload under the live policy (per-step process states, keys, and dispatches) |
 | GET, POST | `/api/lab` | Read or change the separate lab structures |
 | GET | `/api/lab/example/:algorithm` | Read a sample workload for a policy |
 

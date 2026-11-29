@@ -175,3 +175,31 @@ test('lab examples use the corresponding real scheduler without changing the liv
   assert.equal(tree.structures.future.length, 1);
   assert.deepEqual(await request('/simulation/state'), original);
 });
+
+test('trace replays the live policy step by step and matches the live run', async t => {
+  const request = await api(t, { seed: true, tickMs: 0 });
+  const initial = await request('/simulation/state');
+  assert.ok(initial.processes.every(p => p.executed === 0));
+  const trace = await request('/simulation/trace');
+  assert.equal(trace.algorithm, initial.algorithm);
+  assert.deepEqual(trace.pids, initial.processes.map(p => p.pid));
+  assert.equal(trace.truncated, false);
+  assert.equal(trace.steps[0].t, 0);
+  assert.equal(trace.steps[0].ran, null);
+  assert.ok(trace.steps.every(step => step.p.length === trace.pids.length));
+  assert.ok(trace.steps.at(-1).p.every(([state]) => state === 4));
+  let live = initial;
+  for (let i = 1; i <= 6; i++) {
+    live = await request('/simulation/step', 'POST');
+    const step = trace.steps[i];
+    assert.equal(step.t, live.simulationTime);
+    assert.equal(step.switches, live.metrics.switches);
+    assert.deepEqual(step.p.map(row => row[1]), live.processes.map(p => p.remaining));
+  }
+  assert.ok(live.processes.some(p => p.executed > 0));
+  const { comparison } = await request('/simulation/comparison');
+  for (const run of comparison) {
+    assert.equal(run.timeline.at(-1).end, run.time);
+    assert.equal(run.timeline.filter(s => s.pid !== null).reduce((sum, s) => sum + s.end - s.start, 0), run.busy);
+  }
+});
