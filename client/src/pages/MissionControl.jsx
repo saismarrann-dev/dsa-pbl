@@ -8,13 +8,16 @@ import { eventKinds } from '../components/EventLog.jsx';
 import { TraceStatus } from './Lifecycle.jsx';
 
 const ProcessOrbit = lazy(() => import('../visualizers/ProcessOrbit.jsx'));
+const WaitSkyline = lazy(() => import('../visualizers/WaitSkyline.jsx'));
+const RailNetwork = lazy(() => import('../visualizers/RailNetwork.jsx'));
 const ThreeCpuScene = lazy(() => import('../visualizers/ThreeCpuScene.jsx'));
 const PixiCircuitCanvas = lazy(() => import('../visualizers/PixiCircuitCanvas.jsx'));
 const OscilloscopeCanvas = lazy(() => import('../visualizers/OscilloscopeCanvas.jsx'));
 const PhysicsScheduler = lazy(() => import('../visualizers/PhysicsScheduler.jsx'));
 
+const traceViews = new Set(['orbit', 'skyline', 'rail']);
+const replayModes = [['orbit', 'Process orbit'], ['skyline', 'Waiting skyline'], ['rail', 'Rail network']];
 const modes = [
-  ['orbit', 'Process orbit'],
   ['three', 'CPU die'],
   ['pixi', 'Particle bus'],
   ['scope', 'Oscilloscope'],
@@ -75,17 +78,53 @@ function Hud({ snap, trace, processes }) {
   </>;
 }
 
-function Orbit({ state, trace, liveIndex }) {
+const notes = {
+  orbit: "Drag to orbit the camera and scroll to zoom. Ready processes circle the core in the engine's dispatch order: the inner ring runs next.",
+  skyline: 'Each street is one process and time runs left to right. Coloured road = running, amber columns = waiting (taller the longer the wait goes on), red slab = blocked on I/O. Ghosted blocks are the projected rest of the run. Drag to look around.',
+  rail: 'Each train is a process. Trains move along a line exactly when the engine reports that event, and the ready platform is ordered by dispatch rank, so the front train runs next.'
+};
+
+function SkylineHud({ snap, trace }) {
+  const now = snap.step.t;
+  const waited = trace.lanes.map(lane => ({
+    pid: lane.pid,
+    wait: lane.spans.filter(s => s.state === 'READY' || s.state === 'SWITCH')
+      .reduce((sum, s) => sum + Math.max(0, Math.min(s.end, now) - s.start), 0)
+  })).sort((a, b) => b.wait - a.wait);
+  return <>
+    <div className="hud hud-top"><strong>{trace.algorithm === 'PRIORITY' ? 'Priority' : trace.algorithm} · t = {now}</strong>
+      <span>Waiting so far: {waited.map(w => `P${w.pid} ${w.wait}`).join(', ')}</span></div>
+    <dl className="hud hud-legend">
+      <div><dt>Coloured road</dt><dd>Running on the CPU</dd></div>
+      <div><dt>Amber tower</dt><dd>Waiting; height = wait streak</dd></div>
+      <div><dt>Red slab</dt><dd>Blocked on I/O</dd></div>
+      <div><dt>Grey block</dt><dd>Context-switch overhead</dd></div>
+      <div><dt>Green plane</dt><dd>Playhead (now)</dd></div>
+    </dl>
+  </>;
+}
+
+function TraceView({ view, state, trace, liveIndex }) {
   const player = useTracePlayer(trace, liveIndex);
   const snap = useMemo(() => snapshot(trace, player.index, state.processes), [trace, player.index, state.processes]);
   const sound = useSonification(snap, player.index);
+  const stepMs = player.follow ? 280 : 850 / player.speed;
   return <>
     <Player player={player} trace={trace} liveIndex={liveIndex} sound={sound} />
-    <section className="orbit-stage" aria-label="Process orbit: three-dimensional view of every process's scheduling state">
-      <Suspense fallback={<p className="loading">Loading the 3D scene…</p>}><ProcessOrbit snap={snap} index={player.index} /></Suspense>
-      <Hud snap={snap} trace={trace} processes={state.processes} />
-    </section>
-    <p className="orbit-note">Drag to orbit the camera and scroll to zoom. Positions come from the C engine's trace, so scrubbing and replay show exactly what the scheduler did at each step. With sound on, each process plays its own note while it holds the CPU.</p>
+    {view === 'rail' ? <section className="panel rail-stage" aria-label="Rail network of process states">
+      <Suspense fallback={<p className="loading">Loading the rail map…</p>}><RailNetwork snap={snap} index={player.index} stepMs={stepMs} /></Suspense>
+      <ul className="rail-events" aria-live="polite">
+        {snap.events.length ? snap.events.map((e, i) => <li key={`${snap.step.t}-${i}`}>
+          <span className={`event-kind ${e.kind.toLowerCase()}`}>{eventKinds[e.kind]}</span>{describe(e, trace, state.processes)}</li>)
+          : <li className="quiet">{snap.step.ran ? `P${snap.step.ran} runs one more unit.` : 'Waiting for the next step.'}</li>}
+      </ul>
+    </section> : <section className="orbit-stage" aria-label={view === 'orbit' ? 'Process orbit: three-dimensional view of every process state' : 'Waiting skyline: three-dimensional view of waiting time per process'}>
+      <Suspense fallback={<p className="loading">Loading the 3D scene…</p>}>
+        {view === 'orbit' ? <ProcessOrbit snap={snap} index={player.index} /> : <WaitSkyline trace={trace} index={player.index} processes={state.processes} />}
+      </Suspense>
+      {view === 'orbit' ? <Hud snap={snap} trace={trace} processes={state.processes} /> : <SkylineHud snap={snap} trace={trace} />}
+    </section>}
+    <p className="orbit-note">{notes[view]} Everything is drawn from the C engine's trace, so scrubbing and replay show exactly what the scheduler did. With sound on, each process plays its own note while it holds the CPU.</p>
   </>;
 }
 
@@ -95,15 +134,20 @@ export default function MissionControl(props) {
   const { trace, index, error, loading } = useTrace(state);
 
   return <>
-    <Intro title="Mission Control" description="Watch the scheduler as a living system: replay any run, scrub through time, and hear how each policy shares the CPU.">
-      <div className="segmented" aria-label="Visualization">
+    <Intro title="Mission Control" description="Watch the scheduler as a living system: replay any run, scrub through time, and hear how each policy shares the CPU." />
+    <div className="mission-modes">
+      <div className="segmented" role="group" aria-label="Replay views, driven by the engine trace">
+        {replayModes.map(([id, label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
+      </div>
+      <div className="segmented live-modes" role="group" aria-label="Live views">
+        <span>Live views</span>
         {modes.map(([id, label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
       </div>
-    </Intro>
+    </div>
     <SimulationControls {...props} />
-    {view === 'orbit' ? <>
+    {traceViews.has(view) ? <>
       <TraceStatus state={state} error={error} loading={loading} />
-      {trace && <Orbit state={state} trace={trace} liveIndex={index} />}
+      {trace && <TraceView view={view} state={state} trace={trace} liveIndex={index} />}
     </> : <div className="mission-single">
       <Suspense fallback={<p className="panel loading">Loading the visualization…</p>}>
         {view === 'three' && <ThreeCpuScene state={state} />}
