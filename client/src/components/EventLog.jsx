@@ -69,6 +69,8 @@ export function LastStep({ state, trace, index }) {
   return <section className="panel last-step" aria-live="polite" aria-label="What happened in the latest step">
     <div className="last-step-head"><small>Latest step</small><strong>{index === 0 ? 't = 0' : `t = ${trace.steps[index - 1].t} → ${trace.steps[index].t}`}</strong></div>
     <ul>{events.length ? events.map((e, i) => <li key={i}><span className={`event-kind ${e.kind.toLowerCase()}`}>{eventKinds[e.kind]}</span>{describe(e, trace, state.processes)}</li>)
-      : <li className="muted">Nothing has happened yet.</li>}</ul>
+      : <li className="muted">{index === 0 ? 'Press Step forward to run the first CPU unit.'
+        : trace.steps[index].ran ? `P${trace.steps[index].ran} ran for one more unit; nothing else changed.`
+        : trace.steps[index].loading ? `The CPU spent this unit switching context to P${trace.steps[index].loading}.` : 'Nothing changed in this step.'}</li>}</ul>
   </section>;
 }

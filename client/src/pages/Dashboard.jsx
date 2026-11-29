@@ -81,32 +81,17 @@ export default function Dashboard({ state, busy, mutate, openDialog, editProcess
   const nextEvent = state.structures.future[0];
   const info = readyInfo[state.algorithm];
   const { trace, index } = useTrace(state);
-  return <div className="wayfind-page wayfind-overview">
-    <div className="overview-banner wayfind-overview-head">
-      <Intro title="Simulation" description="Run a workload one CPU step at a time.">
-        <button className="button" onClick={() => setPage('performance')}><Icon name="chart" /> Compare policies</button>
-      </Intro>
-      <span className={`wayfind-run-state ${state.status.toLowerCase()}`}>{statuses[state.status]}</span>
-    </div>
-    <div className="wayfind-run-strip" aria-label="Live scheduler state">
-      <div className="overview-lanes" aria-label="Simulation flow">
-        <span><small>Future events</small><strong>{state.structures.future.length}</strong></span>
-        <Icon name="right" />
-        <span><small>Ready set</small><strong>{state.ready}</strong></span>
-        <Icon name="right" />
-        <span key={running ? running.pid : 'idle'}>
-          <small>CPU</small><strong>{running ? `P${running.pid}` : 'Idle'}</strong>
-        </span>
-        <Icon name="right" />
-        <span><small>Completed</small><strong>{state.completed}/{state.total}</strong></span>
-      </div>
-    </div>
+  return <div className="overview-page">
+    <Intro title="Simulation" description="Run a workload one CPU step at a time and watch how the scheduler moves each process.">
+      <span className={`tag ${state.status.toLowerCase()}`}><i />{statuses[state.status]}</span>
+      <button className="button" onClick={() => setPage('performance')}><Icon name="chart" /> Compare policies</button>
+    </Intro>
     <SimulationControls {...{ state, busy, mutate, openDialog }} />
     <div className="toolbar pipeline-toggle-bar">
       <div className="segmented" aria-label="Pipeline view mode">
-        <button type="button" aria-pressed={pipelineView === 'silicon'} onClick={() => setPipelineView('silicon')}>Silicon Core</button>
-        <button type="button" aria-pressed={pipelineView === 'flow'} onClick={() => setPipelineView('flow')}>Interactive Flow Graph</button>
-        <button type="button" aria-pressed={pipelineView === 'states'} onClick={() => setPipelineView('states')}>Process State Model</button>
+        <button type="button" aria-pressed={pipelineView === 'silicon'} onClick={() => setPipelineView('silicon')}>CPU pipeline</button>
+        <button type="button" aria-pressed={pipelineView === 'flow'} onClick={() => setPipelineView('flow')}>Flow graph</button>
+        <button type="button" aria-pressed={pipelineView === 'states'} onClick={() => setPipelineView('states')}>Process states</button>
       </div>
     </div>
     {pipelineView === 'silicon' && <CpuPipeline state={state} running={running} candidate={candidate} nextEvent={nextEvent} />}

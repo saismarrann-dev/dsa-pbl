@@ -52,7 +52,7 @@
 
 .last-step { padding: 14px 16px; display: grid; gap: 10px; align-content: start; }
 .last-step-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.last-step-head small { color: var(--muted); font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; }
+.last-step-head small { color: var(--muted); font: 600 .76rem "Avenir Next", "Segoe UI", system-ui, sans-serif; }
 .last-step-head strong { font-family: var(--mono); }
 .last-step ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .last-step li { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; font-size: .78rem; line-height: 1.45; }
@@ -101,7 +101,7 @@
 @media (max-width: 70rem) { .explainer-grid { grid-template-columns: 1fr; } }
 .rank-table tr.chosen td { background: var(--tint); font-weight: 650; }
 .cheat-sheet dl { margin: 0; padding: 0 16px; display: grid; gap: 10px; }
-.cheat-sheet dt { font-size: .66rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.cheat-sheet dt { font-size: .66rem; color: var(--muted); }
 .cheat-sheet dd { margin: 2px 0 0; font-size: .8rem; line-height: 1.45; }
 .cheat-sheet .inspector-note { margin: 14px 16px 16px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--tint); font-size: .78rem; }
 
@@ -109,7 +109,7 @@
 .derivation td.numeric { font-family: var(--mono); white-space: nowrap; }
 .derivation-totals { margin: 0; padding: 12px 16px 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .derivation-totals div { padding: 10px 12px; background: var(--inset); border-radius: 4px; }
-.derivation-totals dt { font-size: .66rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.derivation-totals dt { font-size: .66rem; color: var(--muted); }
 .derivation-totals dd { margin: 4px 0 0; font: 600 .8rem/1.45 var(--mono); overflow-wrap: anywhere; }
 .derivation-totals small { display: block; margin-top: 4px; font: 400 .7rem var(--font-body, inherit); color: var(--muted); }
 

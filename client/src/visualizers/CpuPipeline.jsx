@@ -7,7 +7,7 @@ export default function CpuPipeline({ state, running, candidate, nextEvent }) {
   const ringCircumference = 2 * Math.PI * ringRadius;
   const dashOffset = ringCircumference * (1 - burstProgress);
 
-  return <section className="silicon-stage wayfind-pipeline" aria-label="Live CPU execution pipeline">
+  return <section className="silicon-stage" aria-label="Live CPU execution pipeline">
     <div className="pipeline-nodes">
       <div className="stage-node">
         <div className="stage-head"><span>Event heap</span></div>
@@ -37,7 +37,7 @@ export default function CpuPipeline({ state, running, candidate, nextEvent }) {
             strokeDasharray={ringCircumference} strokeDashoffset={dashOffset} transform="rotate(-90 50 50)" />
         </svg>
         <div className="cpu-core-inner">
-          <span className="cpu-label">{active ? 'Core 0, executing' : 'Core 0, idle'}</span>
+          <span className="cpu-label">{active ? (state.switching ? 'Core 0 · switching' : 'Core 0 running') : 'Core 0 idle'}</span>
           <strong>{running ? `P${running.pid}` : 'Idle'}</strong>
           <small>{running ? `${running.executed}/${running.burst} units` : `t = ${state.simulationTime}`}</small>
         </div>
@@ -48,9 +48,10 @@ export default function CpuPipeline({ state, running, candidate, nextEvent }) {
         <polygon points="72,10 79,14 72,18" className="bus-arrow" />
       </svg>
       <div className="stage-node">
-        <div className="stage-head"><span>{blocked.length ? `Completed, ${blocked.length} in I/O` : 'Completed'}</span></div>
+        <div className="stage-head"><span>Completed</span></div>
         <div className="stage-value">{state.completed}<small>/{state.total}</small></div>
         <div className="stage-bar" aria-hidden="true"><div className="stage-bar-fill" style={{ transform: `scaleX(${completedRatio})` }} /></div>
+        <div className="stage-sub">{blocked.length ? `${blocked.length} waiting on I/O` : 'None waiting on I/O'}</div>
       </div>
     </div>
   </section>;

@@ -34,7 +34,7 @@ export default function DecisionExplainer({ state }) {
     <section className="panel">
       <div className="panel-heading"><h2>Why this process next?</h2>
         <p>{running
-          ? `P${running.pid} holds the CPU. ${preemptive ? 'When its slice ends, it blocks, or (MLFQ) a higher queue fills' : 'When it finishes this CPU phase or blocks'}, the engine dispatches the top of this ranking by ${rule.key}:`
+          ? `P${running.pid} holds the CPU. ${state.algorithm === 'MLFQ' ? 'When its slice ends, it blocks, or a higher queue gets work' : preemptive ? 'When its slice ends or it blocks' : 'When it finishes this CPU phase or blocks'}, the engine dispatches the top of this ranking by ${rule.key}:`
           : `The engine ranks the ready set by ${rule.key}; ties go to the ${rule.tie}.`}</p></div>
       {!ranked.length ? <p className="empty">The ready set is empty, so there is no decision to make.</p> :
         <div className="table-scroll"><table className="rank-table">

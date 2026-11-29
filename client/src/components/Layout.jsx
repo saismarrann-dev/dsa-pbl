@@ -1,5 +1,5 @@
+import { useEffect, useState } from 'react';
 import Icon from './Icon.jsx';
-import '../wayfind.css';
 
 export const pages = [
   ['dashboard', 'Overview', 'dashboard'],
@@ -12,11 +12,19 @@ export const pages = [
   ['mission', 'Mission Control', 'chip']
 ];
 
+const storageKey = 'kernelx.sidebar.collapsed';
+
 export default function Layout({ page, setPage, state, children }) {
-  const wayfind = page === 'dashboard' || page === 'tree';
-  return <div className={`shell${wayfind ? ' wayfind-shell' : ''}`}>
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem(storageKey) === '1'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(storageKey, collapsed ? '1' : '0'); } catch { /* storage unavailable */ }
+  }, [collapsed]);
+
+  return <div className={`shell${collapsed ? ' collapsed' : ''}`}>
     <aside className="sidebar">
-      <button type="button" className="brand" onClick={() => setPage('dashboard')}>
+      <button type="button" className="brand" title="KernelX Pro overview" onClick={() => setPage('dashboard')}>
         <span className="brand-icon"><Icon name="chip" size={22} /></span>
         <span>KernelX <b>Pro</b></span>
       </button>
@@ -28,8 +36,12 @@ export default function Layout({ page, setPage, state, children }) {
       </nav>
       <div className="sidebar-foot">
         <Icon name="chip" size={17} />
-        <div>C scheduling engine<small>Single CPU, simulated time</small></div>
+        <div>C scheduling engine<small>Simulated time</small></div>
       </div>
+      <button type="button" className="sidebar-toggle" aria-expanded={!collapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(value => !value)}>
+        <Icon name={collapsed ? 'right' : 'left'} size={16} /><span>Collapse</span>
+      </button>
     </aside>
     <div className="workspace">
       <header className="topbar">
