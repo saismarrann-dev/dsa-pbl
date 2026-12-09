@@ -7,10 +7,10 @@
     "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
-    "dev": "make engine && node server/dev.js",
-    "build": "make engine && vite build --config client/vite.config.js",
-    "start": "make engine && node server/index.js",
-    "test": "make test && make engine && node --test tests/api.test.js"
+    "dev": "node scripts/make.mjs engine && node server/dev.js",
+    "build": "node scripts/make.mjs engine && vite build --config client/vite.config.js",
+    "start": "node scripts/make.mjs engine && node server/index.js",
+    "test": "node scripts/make.mjs test && node scripts/make.mjs engine && node --test tests/api.test.js"
   },
   "dependencies": {
     "@fontsource-variable/inter-tight": "^5.3.1",
