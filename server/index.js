@@ -46,10 +46,11 @@ export async function createApplication({ seed = true, tickMs = 280 } = {}) {
   };
 }
 
-export async function startServer(port = Number(process.env.PORT ?? 3001)) {
+/* HOST stays on loopback by default; hosts such as Render set HOST=0.0.0.0 to accept outside traffic. */
+export async function startServer(port = Number(process.env.PORT ?? 3001), host = process.env.HOST ?? '127.0.0.1') {
   const application = await createApplication();
-  const server = application.app.listen(port, '127.0.0.1', () => {
-    console.log(`KernelX API and production dashboard: http://127.0.0.1:${port}`);
+  const server = application.app.listen(port, host, () => {
+    console.log(`KernelX API and production dashboard: http://${host}:${port}`);
   });
   server.on('close', application.close);
   server.on('error', error => {

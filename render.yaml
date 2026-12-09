@@ -1,0 +1,19 @@
+# Render Blueprint: one free web service that builds the C engine and the
+# React bundle, then serves both from the Express server.
+services:
+  - type: web
+    name: kernelx
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node server/index.js
+    healthCheckPath: /api/simulation/state
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Listen on every interface so Render's proxy can reach the server.
+      - key: HOST
+        value: 0.0.0.0
+      # Same flags as the Makefile minus -Werror, so a newer gcc's new warnings don't fail the deploy.
+      - key: CFLAGS
+        value: -std=c11 -O2 -Wall -Wextra
