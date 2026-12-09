@@ -10,6 +10,8 @@ import './skin.css';
 import.meta.glob('./pages/*.css', { eager: true });
 
 export const heroes = {
+  dashboard: { eyebrow: 'Overview', title: 'Run a workload,', grey: 'one step at a time.', art: ['dashboard', 'lifecycle', 'tree'],
+    text: 'Pick a policy, load a workload, and step the C engine one CPU tick at a time. Every process, queue and decision is on this page.' },
   tree: { eyebrow: 'Scheduler inspector', title: 'See who runs next', grey: 'and why.', art: ['tree', 'performance', 'lab'],
     text: 'The ready set lives in the policy’s own data structure. Step the clock and watch the tree, heap or queue decide.' },
   lifecycle: { eyebrow: 'Process lifecycle', title: 'Every process,', grey: 'five states.', art: ['lifecycle', 'timeline', 'dashboard'],

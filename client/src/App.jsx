@@ -17,8 +17,8 @@ const MissionControl = lazy(() => import('./pages/MissionControl.jsx'));
 const Duel = lazy(() => import('./pages/Duel.jsx'));
 const screens = { dashboard: Dashboard, tree: TreePage, lifecycle: Lifecycle, multicore: Multicore, timeline: Timeline, performance: Performance, duel: Duel, lab: Lab, mission: MissionControl };
 const standalone = new Set(['duel']);
-/* Workspace pages re-skinned in the site look; the rest keep the original sidebar shell. */
-const skinned = new Set(['tree', 'lifecycle', 'timeline', 'multicore', 'performance', 'lab', 'mission']);
+/* Workspace pages re-skinned in the site look. */
+const skinned = new Set(['dashboard', 'tree', 'lifecycle', 'timeline', 'multicore', 'performance', 'lab', 'mission']);
 /* An empty hash (or #home) opens the landing page; every workspace page has its own hash. */
 function currentPage() {
   const hash = window.location.hash.slice(1);
