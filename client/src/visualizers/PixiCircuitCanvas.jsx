@@ -16,7 +16,7 @@ export default function PixiCircuitCanvas({ state }) {
       app = new Application();
       await app.init({
         resizeTo: container,
-        background: '#0b100d',
+        background: '#0a0c33',
         antialias: true,
         resolution: Math.min(window.devicePixelRatio || 1, 2),
         autoDensity: true

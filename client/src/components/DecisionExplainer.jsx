@@ -1,4 +1,5 @@
 import { rankLabel, ruleFor } from '../lib/trace.js';
+import { policyPoster } from '../site/kit.jsx';
 
 export const policyFacts = {
   FCFS: { preemptive: 'No — runs each CPU phase to completion or I/O', key: 'Order of entry to the ready queue', select: 'O(1) dequeue',
@@ -40,7 +41,7 @@ export default function DecisionExplainer({ state }) {
         <div className="table-scroll"><table className="rank-table">
           <thead><tr><th scope="col">Rank</th><th scope="col">Process</th><th scope="col">Key: {rule.key}</th><th scope="col">Verdict</th></tr></thead>
           <tbody>{ranked.map((row, i) => <tr key={row.pid} className={i === 0 ? 'chosen' : ''}>
-            <td className="numeric">{i + 1}</td>
+            <td className="numeric rank-cell">{i + 1}</td>
             <td><span className="process-cell"><code>P{row.pid}</code>{names.get(row.pid)}</span></td>
             <td className="numeric">{rankLabel(state.algorithm, row, i)}</td>
             <td>{i === 0 ? <span className="tag completed">Next to run</span>
@@ -49,7 +50,10 @@ export default function DecisionExplainer({ state }) {
         </table></div>}
     </section>
     <section className="panel cheat-sheet">
-      <div className="panel-heading"><h2>Policy at a glance</h2><p>{state.algorithm === 'PRIORITY' ? 'Priority with Aging' : state.algorithm}</p></div>
+      <div className="panel-heading cheat-head">
+        <img src={policyPoster(state.algorithm)} alt="" draggable="false" />
+        <div><h2>Policy at a glance</h2><p>{state.algorithm === 'PRIORITY' ? 'Priority with Aging' : state.algorithm}</p></div>
+      </div>
       <dl>
         <div><dt>Preemptive?</dt><dd>{facts.preemptive}</dd></div>
         <div><dt>Selection key</dt><dd>{facts.key}</dd></div>

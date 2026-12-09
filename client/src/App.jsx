@@ -9,12 +9,16 @@ import Lab from './pages/Lab.jsx';
 import Lifecycle from './pages/Lifecycle.jsx';
 import Multicore from './pages/Multicore.jsx';
 import Landing from './pages/Landing.jsx';
+import SiteShell from './site/shell.jsx';
 import { useSimulation } from './hooks/useSimulation.js';
 
 const Performance = lazy(() => import('./pages/Performance.jsx'));
 const MissionControl = lazy(() => import('./pages/MissionControl.jsx'));
 const Duel = lazy(() => import('./pages/Duel.jsx'));
 const screens = { dashboard: Dashboard, tree: TreePage, lifecycle: Lifecycle, multicore: Multicore, timeline: Timeline, performance: Performance, duel: Duel, lab: Lab, mission: MissionControl };
+const standalone = new Set(['duel']);
+/* Workspace pages re-skinned in the site look; the rest keep the original sidebar shell. */
+const skinned = new Set(['tree', 'lifecycle', 'timeline', 'multicore', 'performance', 'lab', 'mission']);
 /* An empty hash (or #home) opens the landing page; every workspace page has its own hash. */
 function currentPage() {
   const hash = window.location.hash.slice(1);
@@ -43,12 +47,24 @@ export default function App() {
       : <div className="lp lp-loading"><p className="lp-note" role="status">{error ? 'The engine is unavailable. Start the server and refresh.' : 'Loading the engine…'}</p></div>}
   </MotionConfig>;
 
+  /* Pages already moved to the new site look have their own top bar instead of the workspace shell. */
+  if (standalone.has(page)) {
+    const Page = screens[page];
+    return <MotionConfig reducedMotion="user">
+      {state ? <Suspense fallback={<div className="site"><p className="site-loading" role="status">Loading…</p></div>}>
+        <Page state={state} setPage={setPage} />
+      </Suspense>
+        : <div className="lp lp-loading"><p className="lp-note" role="status">{error ? 'The engine is unavailable. Start the server and refresh.' : 'Loading the engine…'}</p></div>}
+    </MotionConfig>;
+  }
+
   const Screen = screens[page];
   const occupied = new Set(state?.processes.map(p => p.pid));
   let nextPid = 101;
   while (occupied.has(nextPid)) nextPid++;
 
-  return <MotionConfig reducedMotion="user"><Layout page={page} setPage={setPage} state={state}>
+  const Shell = skinned.has(page) ? SiteShell : Layout;
+  return <MotionConfig reducedMotion="user"><Shell page={page} setPage={setPage} state={state}>
     {error && !dialog && <div role="alert" className="error banner">{error}
       <button type="button" className="button" onClick={() => refresh()}>Refresh</button></div>}
     {state ? <Suspense fallback={<div className="panel loading" role="status">Loading workspace…</div>}>
@@ -59,5 +75,5 @@ export default function App() {
       original={dialog.process} rewind={dialog.rewind} onSave={process => dialog.process
         ? mutate(`/processes/${dialog.process.pid}`, 'PUT', { ...process, rewind: dialog.rewind })
         : mutate('/processes', 'POST', process)} />}
-  </Layout></MotionConfig>;
+  </Shell></MotionConfig>;
 }

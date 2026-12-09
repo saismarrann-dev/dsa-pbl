@@ -121,7 +121,55 @@ const posters = {
     ${small('3D · SOUND · SKYLINE', 24, 382, '#cfe0ff')}`,
     `<filter id="fluff" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26"/><feGaussianBlur stdDeviation="1.4"/></filter>`)
 };
+// One poster per scheduling policy, for the duel. No random numbers here, so the other assets stay the same.
+const policyPosters = {
+  // First come, first served: a queue marching right
+  FCFS: () => svg(W, H, `
+    <rect width="${W}" height="${H}" fill="#ffd400"/>
+    ${[0, 1, 2, 3, 4].map(i => `<rect x="${22 + i * 52}" y="${86 + (i % 2) * 6}" width="44" height="88" rx="10" fill="${i === 4 ? '#ff5a1f' : '#111'}"/>`).join('')}
+    <path d="M30 214 H262 M244 198 L264 214 L244 230" fill="none" stroke="#111" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+    ${words(['FIRST', 'COME'], 22, 300, 66, '#111')}
+    ${small('FRONT OF THE FIFO QUEUE', 24, 382, '#111')}`),
+  // Shortest job first: bars sorted short to long
+  SJF: () => svg(W, H, `
+    <rect width="${W}" height="${H}" fill="#c8f26b"/>
+    ${[34, 62, 96, 134, 178].map((h, i) => `<rect x="${28 + i * 50}" y="${230 - h}" width="38" height="${h}" rx="8" fill="${i === 0 ? '#2836ff' : '#111'}"/>`).join('')}
+    ${words(['SHORT', 'FIRST'], 22, 300, 66, '#111')}
+    ${small('SHORTEST REMAINING BURST', 24, 382, '#111')}`),
+  // Round Robin: a ring of equal slices and a clock hand
+  RR: () => svg(W, H, `
+    <rect width="${W}" height="${H}" fill="#ff5a1f"/>
+    ${Array.from({ length: 6 }, (_, i) => { const a1 = i * Math.PI / 3 - Math.PI / 2, a2 = a1 + Math.PI / 3 - 0.08;
+      return `<path d="M150 140 L${150 + 92 * Math.cos(a1)} ${140 + 92 * Math.sin(a1)} A92 92 0 0 1 ${150 + 92 * Math.cos(a2)} ${140 + 92 * Math.sin(a2)}Z" fill="${['#111', '#fff3d6', '#ffd400'][i % 3]}"/>`; }).join('')}
+    <circle cx="150" cy="140" r="30" fill="#ff5a1f"/>
+    <path d="M150 140 L150 76" stroke="#ff5a1f" stroke-width="10" stroke-linecap="round"/>
+    ${words(['ROUND', 'ROBIN'], 22, 300, 66, '#111')}
+    ${small('A FIXED SLICE EACH, IN TURN', 24, 382, '#111')}`),
+  // Fair scheduler: near-equal virtual runtimes
+  CFS: () => svg(W, H, `
+    <rect width="${W}" height="${H}" fill="#2836ff"/>
+    ${[150, 142, 156, 146, 152].map((h, i) => `<rect x="${32 + i * 48}" y="${222 - h}" width="34" height="${h}" rx="17" fill="${i === 1 ? '#c8f26b' : '#fff'}"/>`).join('')}
+    <line x1="22" y1="72" x2="278" y2="72" stroke="#c8f26b" stroke-width="3" stroke-dasharray="8 8"/>
+    ${words(['FAIR', 'SHARE'], 22, 300, 66, '#fff')}
+    ${small('LOWEST VIRTUAL RUNTIME', 24, 382, '#c9cdff')}`),
+  // Priority with aging: tiers with a crown on top
+  PRIORITY: () => svg(W, H, `
+    <rect width="${W}" height="${H}" fill="#ff9bd2"/>
+    ${[0, 1, 2, 3].map(i => `<rect x="${110 - i * 30}" y="${84 + i * 38}" width="${80 + i * 60}" height="30" rx="8" fill="${i === 0 ? '#111' : '#fff'}"/>`).join('')}
+    <path d="M118 74 L124 44 L138 62 L150 36 L162 62 L176 44 L182 74Z" fill="#ffd400" stroke="#111" stroke-width="4" stroke-linejoin="round"/>
+    ${words(['PRIO', 'RITY'], 22, 300, 66, '#111')}
+    ${small('MOST URGENT FIRST, WITH AGING', 24, 382, '#111')}`),
+  // Multilevel feedback: stairs a process falls down
+  MLFQ: () => svg(W, H, `
+    <rect width="${W}" height="${H}" fill="#8a2be2"/>
+    ${[0, 1, 2].map(i => `<rect x="${26 + i * 70}" y="${70 + i * 52}" width="${248 - i * 70}" height="40" rx="10" fill="${['#fff', '#c9b8ff', '#ff9bd2'][i]}"/>`).join('')}
+    <circle cx="58" cy="52" r="15" fill="#ffd400"/>
+    <path d="M78 54 C 110 50, 118 96, 140 110" fill="none" stroke="#ffd400" stroke-width="4" stroke-dasharray="6 7" stroke-linecap="round"/>
+    ${words(['MULTI', 'LEVEL'], 22, 300, 66, '#fff')}
+    ${small('HIGHEST NON-EMPTY QUEUE', 24, 382, '#e6dcff')}`)
+};
 for (const [name, make] of Object.entries(posters)) writeFileSync(join(out, 'posters', `${name}.svg`), make());
+for (const [name, make] of Object.entries(policyPosters)) writeFileSync(join(out, 'posters', `policy-${name.toLowerCase()}.svg`), make());
 
 // Process tiles: small characters, each a different process, for the cloud and the marquee.
 const bgs = ['#ff5a1f', '#2836ff', '#ffd400', '#1f8a4c', '#ff9bd2', '#c9b8ff', '#0b0b0f', '#e8261f', '#7ce0ff', '#c8f26b', '#fff3d6', '#8a2be2'];

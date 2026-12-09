@@ -3,7 +3,7 @@ import { Area, AreaChart, CartesianGrid, Line, LineChart, ReferenceLine, Respons
 import { colorFor } from '../lib/trace.js';
 
 const axis = { stroke: 'var(--muted)', tickLine: false, axisLine: false, fontSize: 11 };
-const tooltipStyle = { background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 4, fontSize: 12 };
+const tooltipStyle = { background: '#fff', border: 0, borderRadius: 14, boxShadow: '0 18px 36px -18px rgb(0 0 0 / 0.45)', fontSize: 12, padding: '8px 12px' };
 
 const keyCharts = {
   CFS: { title: 'Virtual runtime race', field: 2, curve: 'linear',
@@ -59,7 +59,7 @@ export default function TraceCharts({ state, trace, index }) {
           <YAxis {...axis} allowDecimals={config.field === 2} reversed={trace.algorithm === 'PRIORITY' || config.reversed} />
           <Tooltip contentStyle={tooltipStyle} labelFormatter={t => `t = ${t}`} formatter={v => Number(v).toFixed(2)} />
           {trace.pids.map(pid => <Line key={pid} dataKey={`P${pid}`} type={config.curve} stroke={colorFor(state.processes, pid)}
-            strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />)}
+            strokeWidth={2.5} dot={false} connectNulls={false} isAnimationActive={false} />)}
           <ReferenceLine x={now} stroke="var(--text)" strokeDasharray="3 3" />
         </LineChart>
       </ResponsiveContainer></div>

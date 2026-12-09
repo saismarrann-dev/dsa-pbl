@@ -3,11 +3,11 @@ import { useMemo, useState } from 'react';
 /* Wall-clock recording of the engine's core threads. Each span is
    [kind, time unit, hardware CPU, start µs, end µs], recorded by the thread itself. */
 const kinds = {
-  EXECUTE: { label: 'Running its task', color: '#3f9a6e' },
-  DISPATCH: { label: 'Dispatching', color: '#3f7fd6' },
-  TURN: { label: 'Waiting for its turn to steal', color: '#e0a531' },
-  WAIT: { label: 'Waiting at the barrier', color: '#d8d2c4' },
-  BOOKKEEP: { label: 'Bookkeeping (last to arrive)', color: '#303832' }
+  EXECUTE: { label: 'Running its task', color: '#e3fb6c' },
+  DISPATCH: { label: 'Dispatching', color: '#7c86ff' },
+  TURN: { label: 'Waiting for its turn to steal', color: '#ff6a1f' },
+  WAIT: { label: 'Waiting at the barrier', color: '#4a4a47' },
+  BOOKKEEP: { label: 'Bookkeeping (last to arrive)', color: '#ff9bd2' }
 };
 const order = ['EXECUTE', 'DISPATCH', 'TURN', 'BOOKKEEP', 'WAIT'];
 /* Drawing order: long waits underneath, the short moments that matter on top, with a minimum width so they stay visible. */
@@ -53,10 +53,13 @@ export default function ThreadView({ run, onRerun, busy }) {
       <button type="button" className="button" onClick={onRerun} disabled={busy}>Record again</button>
     </div>
 
-    <p className="thread-verdict">
-      Across the recorded run, the threads spent <strong>{us(running)}</strong> running tasks and <strong>{us(waiting)}</strong> waiting for each other.
-      The schedule is identical on every run; these timings are not, because the operating system decides when each thread wakes.
-    </p>
+    <div className="thread-verdict">
+      <p className="thread-verdict-nums">
+        <span><strong>{us(running)}</strong> running tasks</span>
+        <span><strong>{us(waiting)}</strong> waiting for each other</span>
+      </p>
+      <p>That is the whole recorded run. The schedule is identical on every run; these timings are not, because the operating system decides when each thread wakes.</p>
+    </div>
 
     <div className="thread-controls">
       <label>Show the first

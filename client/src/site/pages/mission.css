@@ -1,0 +1,162 @@
+/* Mission Control in the site look: three vivid picker cards for the replay views, then one big cobalt
+   stage card (like the landing page's "Watch it live") that holds the 3D scene, its HUD and the player.
+   Every rule is scoped under .skin-page-mission. */
+
+.skin-page-mission {
+  --mc-cobalt: #2733ff;
+  --mc-night: #0a0c33;
+  --mc-lime: #e3fb6c;
+  --mc-orange: #ff6a1f;
+}
+
+/* These blocks run their own scroll-driven motion, and the WebGL canvases measure their box with
+   getBoundingClientRect, so the shell's tilt-and-scale reveal must not touch them. */
+.skin-page-mission .mc-views.skin-reveal, .skin-page-mission .mc-stage.skin-reveal,
+.skin-page-mission .mc-stage .skin-reveal, .skin-page-mission .mc-live-stage.skin-reveal,
+.skin-page-mission .mc-live-stage .skin-reveal { opacity: 1; transform: none; transition: none; }
+
+/* ---------- View picker ---------- */
+.skin-page-mission .mc-views { display: grid; gap: 26px; padding-top: 8px; }
+.skin-page-mission .mc-head { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: end; gap: 40px; }
+.site.skin-page-mission .mc-head h2 { margin: 0; font-size: clamp(2rem, 3.6vw, 3rem); font-weight: 500; line-height: 1.02; letter-spacing: -0.045em; }
+.site.skin-page-mission .mc-head h2 span { display: block; color: var(--site-grey); }
+.site.skin-page-mission .mc-head p { max-width: 42ch; margin: 0; justify-self: end; color: var(--site-ink-2); font-size: 0.95rem; line-height: 1.5; }
+
+.skin-page-mission .mission-modes { display: grid; gap: 18px; justify-content: stretch; }
+.skin-page-mission .mc-replay { padding-top: 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; perspective: 1400px; }
+.skin-page-mission .mc-view-card {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 92px; grid-template-rows: auto 1fr auto; column-gap: 12px;
+  min-height: 200px; padding: 20px 20px 22px 24px; border: 0; border-radius: 26px; overflow: visible;
+  font: inherit; text-align: left; cursor: pointer; transform-origin: 50% 100%;
+  box-shadow: 0 26px 44px -32px rgb(0 0 0 / 0.55);
+  transition: translate 260ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 260ms ease-out, filter 200ms ease-out;
+}
+.skin-page-mission .mc-view-card:hover { translate: 0 -4px; }
+.skin-page-mission .mc-view-card[aria-pressed="true"] { translate: 0 -10px; box-shadow: 0 0 0 3px var(--site-ink), 0 34px 50px -28px rgb(0 0 0 / 0.6); }
+.skin-page-mission .mc-view-card[aria-pressed="false"] { filter: saturate(0.85); }
+.skin-page-mission .mc-view-card:focus-visible { outline: 3px solid var(--site-ink); outline-offset: 4px; }
+.skin-page-mission .mc-tone-cobalt { background: radial-gradient(90% 80% at 100% 0%, #4d58ff, transparent 60%), var(--mc-cobalt); color: #fff; }
+.skin-page-mission .mc-tone-orange { background: var(--mc-orange); color: var(--site-ink); }
+.skin-page-mission .mc-tone-lime { background: var(--mc-lime); color: var(--site-ink); }
+.skin-page-mission .mc-view-num { grid-column: 1; font-size: 3.4rem; font-weight: 600; line-height: 0.9; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; }
+.skin-page-mission .mc-view-card strong { grid-column: 1 / -1; align-self: end; margin-top: 18px; font-size: 1.45rem; font-weight: 600; letter-spacing: -0.035em; }
+.skin-page-mission .mc-view-card small { grid-column: 1 / -1; margin-top: 4px; font-size: 0.86rem; line-height: 1.4; opacity: 0.82; }
+.skin-page-mission .mc-art { grid-column: 2; grid-row: 1 / 3; width: 92px; height: 92px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; transition: rotate 400ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.skin-page-mission .mc-art .mc-art-fill { fill: currentColor; stroke: none; }
+.skin-page-mission .mc-art .mc-art-dot { fill: #fff; stroke: none; }
+.skin-page-mission .mc-tone-cobalt .mc-art .mc-art-dot { fill: var(--mc-lime); }
+.skin-page-mission .mc-tone-lime .mc-art .mc-art-dot, .skin-page-mission .mc-tone-orange .mc-art .mc-art-dot { fill: #fff; stroke: var(--site-ink); stroke-width: 2; }
+.skin-page-mission .mc-view-card:hover .mc-art, .skin-page-mission .mc-view-card[aria-pressed="true"] .mc-art { rotate: -8deg; }
+.skin-page-mission .mc-on-stage { top: -14px; right: 18px; color: var(--mc-lime); font-weight: 700; }
+
+.skin-page-mission .live-modes { display: flex; flex-wrap: wrap; align-items: center; justify-self: start; gap: 4px; padding: 5px; border-radius: 999px; background: #ebebe8; }
+.skin-page-mission .live-modes span { padding: 0 10px 0 12px; color: var(--site-ink-2); font-size: 0.82rem; font-weight: 600; }
+.site.skin-page-mission .live-modes button { min-height: 36px; background: transparent; }
+.site.skin-page-mission .live-modes button:hover { background: #fff; }
+.site.skin-page-mission .live-modes button[aria-pressed="true"] { background: var(--site-ink); color: #fff; }
+
+/* ---------- The stage card ---------- */
+.skin-page-mission .mc-stage { display: grid; gap: 12px; margin-top: 10px; }
+.skin-page-mission .mc-stage-card {
+  position: relative; display: grid; gap: 14px; padding: 22px 22px 16px; border-radius: 30px;
+  background: radial-gradient(70% 60% at 100% 0%, #4d58ff, transparent 60%), var(--mc-cobalt); color: #fff;
+  box-shadow: 0 50px 90px -50px rgb(39 51 255 / 0.75);
+}
+.skin-page-mission .mc-stage-top { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 6px 120px 0 10px; perspective: 900px; }
+.site.skin-page-mission .mc-eyebrow { margin: 0 0 8px; color: rgb(255 255 255 / 0.72); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
+.site.skin-page-mission .mc-stage-title h2 { margin: 0; color: #fff; font-size: clamp(1.8rem, 3vw, 2.6rem); font-weight: 500; line-height: 1; letter-spacing: -0.045em; }
+.site.skin-page-mission .mc-stage-title h2 span { color: rgb(255 255 255 / 0.55); }
+.skin-page-mission .mc-clock { display: flex; align-items: baseline; gap: 8px; flex: none; }
+.skin-page-mission .mc-clock span { color: rgb(255 255 255 / 0.75); font-size: 1.1rem; font-weight: 500; }
+.skin-page-mission .mc-clock strong { color: var(--mc-lime); font-size: clamp(3rem, 5.4vw, 4.4rem); font-weight: 600; line-height: 0.85; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; }
+.skin-page-mission .mc-clock small { color: rgb(255 255 255 / 0.7); font-size: 0.85rem; }
+.skin-page-mission .mc-stage-poster {
+  position: absolute; top: -48px; right: 2px; width: 96px; height: auto; aspect-ratio: 3 / 4; border-radius: 12px; rotate: 7deg;
+  box-shadow: 0 22px 34px -14px rgb(0 0 0 / 0.6), 0 0 0 3px rgb(255 255 255 / 0.9);
+}
+
+/* Cinematic camera row */
+.skin-page-mission .camera-bar { padding: 0 10px; color: rgb(255 255 255 / 0.75); font-size: 0.8rem; }
+.skin-page-mission .camera-bar .check-toggle { min-height: 36px; padding: 0 14px; border-radius: 999px; background: rgb(255 255 255 / 0.14); color: #fff; font-size: 0.82rem; font-weight: 600; }
+.skin-page-mission .camera-bar .check-toggle:has(input:checked) { background: var(--mc-lime); color: var(--site-ink); }
+.skin-page-mission .camera-bar .check-toggle input { accent-color: var(--site-ink); }
+.site.skin-page-mission .camera-bar .button.subtle { background: rgb(255 255 255 / 0.14); color: #fff; }
+.site.skin-page-mission .camera-bar .button.subtle:not(:disabled):hover { background: rgb(255 255 255 / 0.26); }
+.site.skin-page-mission .camera-bar .button.subtle[aria-pressed="true"] { background: #fff; color: var(--site-ink); }
+.skin-page-mission .camera-bar span { max-width: 80ch; line-height: 1.4; }
+
+/* The screen the scene is drawn in */
+.skin-page-mission .mc-screen { border: 0; border-radius: 20px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), 0 20px 40px -24px rgb(0 0 0 / 0.6); }
+.skin-page-mission .orbit-stage { height: clamp(460px, calc(100vh - 330px), 760px); background: var(--mc-night); }
+.skin-page-mission .orbit-stage .loading { display: grid; place-items: center; height: 100%; margin: 0; color: rgb(255 255 255 / 0.7); }
+.skin-page-mission .hud { color: #fff; font-size: 0.8rem; }
+.skin-page-mission .hud-top { top: 18px; left: 20px; gap: 4px; }
+.skin-page-mission .hud-top strong { font-family: inherit; font-size: 1.25rem; font-weight: 600; line-height: 1.1; color: #fff; letter-spacing: -0.03em; }
+.skin-page-mission .hud-top span { max-width: 52ch; color: rgb(255 255 255 / 0.72); }
+.skin-page-mission .hud-legend {
+  top: 16px; right: 16px; gap: 6px; padding: 14px 16px; border: 0; border-radius: 16px;
+  background: rgb(10 12 51 / 0.55); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+.skin-page-mission .hud-legend div { grid-template-columns: 96px auto; }
+.skin-page-mission .hud-legend dt { color: var(--mc-lime); font-weight: 600; }
+.skin-page-mission .hud-legend dd { color: rgb(255 255 255 / 0.82); }
+.skin-page-mission .hud-events { bottom: 16px; left: 16px; right: 16px; }
+.skin-page-mission .hud-events li { align-items: center; padding: 8px 14px 8px 8px; border-radius: 999px; background: rgb(255 255 255 / 0.94); color: var(--site-ink); box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.6); justify-self: start; }
+.skin-page-mission .hud-events li.quiet { padding-left: 14px; background: rgb(255 255 255 / 0.14); color: rgb(255 255 255 / 0.8); box-shadow: none; }
+.skin-page-mission .hud-events .event-kind { border: 0; border-radius: 999px; background: var(--site-ink); color: var(--mc-lime); font-family: inherit; }
+.skin-page-mission .hud-events .event-kind.arrive, .skin-page-mission .hud-events .event-kind.idle { color: #fff; }
+
+/* Rail view: a light screen inside the cobalt card */
+.skin-page-mission .mc-screen-light { padding: 16px 18px 18px; background: #fff; color: var(--site-ink); }
+.skin-page-mission .rail-events { padding: 0 4px; }
+.skin-page-mission .rail-events li { align-items: center; }
+.skin-page-mission .rail-events .event-kind { border: 0; border-radius: 999px; background: var(--site-ink); color: var(--mc-lime); font-family: inherit; }
+.skin-page-mission .rail-station rect { fill: #f3f3f0; stroke: #e4e4e0; }
+.skin-page-mission .rail-station.busy rect { fill: #eef0ff; stroke: var(--mc-cobalt); }
+.skin-page-mission .rail-line-label, .skin-page-mission .rail-train text { font-family: inherit; }
+
+/* Player, docked under the screen */
+.skin-page-mission .mc-player { gap: 18px; padding: 4px 6px 2px; color: #fff; }
+.skin-page-mission .mc-player .player-scrub > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.site.skin-page-mission .mc-player .player-scrub input { accent-color: var(--mc-lime); cursor: pointer; }
+.site.skin-page-mission .mc-player .icon-button { width: 40px; height: 40px; background: rgb(255 255 255 / 0.14); color: #fff; }
+.site.skin-page-mission .mc-player .icon-button:not(:disabled):hover { background: rgb(255 255 255 / 0.26); }
+.site.skin-page-mission .mc-player .icon-button:disabled { background: rgb(255 255 255 / 0.06); color: rgb(255 255 255 / 0.35); }
+.site.skin-page-mission .mc-player .button.primary { min-height: 44px; padding-inline: 24px; background: #fff; color: var(--site-ink); box-shadow: 0 10px 22px -12px rgb(0 0 0 / 0.6); }
+.site.skin-page-mission .mc-player .button.primary:not(:disabled):hover { background: var(--mc-lime); }
+.site.skin-page-mission .mc-player .button:not(.primary) { background: rgb(255 255 255 / 0.14); color: #fff; }
+.site.skin-page-mission .mc-player .button.sound-on { background: var(--mc-lime); color: var(--site-ink); }
+.site.skin-page-mission .mc-player label { color: rgb(255 255 255 / 0.8); }
+.site.skin-page-mission .mc-player select { background: rgb(255 255 255 / 0.14); box-shadow: none; color: #fff; }
+.site.skin-page-mission .mc-player select option { color: var(--site-ink); }
+.skin-page-mission .mc-player .check-toggle input { accent-color: var(--mc-lime); }
+.skin-page-mission .mc-player :focus-visible { outline: 2px solid var(--mc-lime); outline-offset: 3px; }
+.skin-page-mission .mc-stage-card :focus-visible { outline-color: var(--mc-lime); }
+
+.site.skin-page-mission .orbit-note { max-width: 88ch; margin: 4px 0 0; padding: 0 12px; color: var(--site-ink-2); font-size: 0.85rem; line-height: 1.5; }
+
+/* ---------- Live views: the same cobalt stage around each canvas ---------- */
+.skin-page-mission .mc-live-stage .heavy-canvas-wrap {
+  min-height: calc(100vh - 200px); padding: 14px; border: 0; border-radius: 30px;
+  background: radial-gradient(70% 60% at 100% 0%, #4d58ff, transparent 60%), var(--mc-cobalt);
+  box-shadow: 0 50px 90px -50px rgb(39 51 255 / 0.75);
+}
+.skin-page-mission .mc-live-stage .heavy-hud {
+  padding: 8px 10px 14px; border: 0; background: transparent; color: #fff;
+  font-family: inherit; font-size: 0.8rem; font-weight: 600; line-height: 1.2; letter-spacing: 0.08em;
+}
+.skin-page-mission .mc-live-stage .heavy-canvas-box, .skin-page-mission .mc-live-stage .oscilloscope-canvas {
+  border-radius: 20px; background: var(--mc-night); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+.skin-page-mission .mc-live-stage .loading { color: var(--site-ink-2); }
+
+@media (max-width: 1100px) {
+  .skin-page-mission .mc-head { grid-template-columns: 1fr; gap: 12px; }
+  .site.skin-page-mission .mc-head p { justify-self: start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skin-page-mission .mc-view-card, .skin-page-mission .mc-art { transition: none; }
+}
+
+/* Checkboxes keep their native size; the skin's field styling is for text inputs. */
+.site.skin-page-mission .mc-stage input[type="checkbox"] { width: 16px; height: 16px; min-height: 0; margin: 0; border-radius: 4px; background: none; box-shadow: none; }

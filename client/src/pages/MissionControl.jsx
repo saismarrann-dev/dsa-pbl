@@ -7,6 +7,8 @@ import { snapshot, useTracePlayer } from '../lib/tracePlayer.js';
 import { useSonification } from '../lib/sonify.js';
 import { eventKinds } from '../components/EventLog.jsx';
 import { TraceStatus } from './Lifecycle.jsx';
+import { useReducedMotion } from 'motion/react';
+import { Bubble, Fly, policyPoster, staggered } from '../site/kit.jsx';
 
 const ProcessOrbit = lazy(() => import('../visualizers/ProcessOrbit.jsx'));
 const WaitSkyline = lazy(() => import('../visualizers/WaitSkyline.jsx'));
@@ -18,6 +20,29 @@ const PhysicsScheduler = lazy(() => import('../visualizers/PhysicsScheduler.jsx'
 
 const traceViews = new Set(['orbit', 'skyline', 'rail']);
 const replayModes = [['orbit', 'Process orbit'], ['skyline', 'Waiting skyline'], ['rail', 'Rail network']];
+/* What each replay view shows, for its picker card and its stage title. */
+const replayInfo = {
+  orbit: { tone: 'cobalt', grey: 'around the CPU core.', blurb: 'Ready processes circle the core in dispatch order. The inner ring runs next.' },
+  skyline: { tone: 'orange', grey: 'of time spent waiting.', blurb: 'Every unit spent waiting raises a tower, so starvation shows up as a skyscraper.' },
+  rail: { tone: 'lime', grey: 'of process states.', blurb: 'Each process is a train that moves exactly when the engine reports an event.' }
+};
+
+/* Small line drawings for the replay cards. */
+function ViewArt({ id }) {
+  if (id === 'orbit') return <svg viewBox="0 0 120 120" aria-hidden="true" className="mc-art">
+    <ellipse cx="60" cy="62" rx="52" ry="20" /><ellipse cx="60" cy="62" rx="36" ry="13" /><circle cx="60" cy="60" r="13" className="mc-art-fill" />
+    <circle cx="20" cy="70" r="6" className="mc-art-dot" /><circle cx="94" cy="56" r="4.5" className="mc-art-dot" /><circle cx="78" cy="74" r="3.5" className="mc-art-dot" />
+  </svg>;
+  if (id === 'skyline') return <svg viewBox="0 0 120 120" aria-hidden="true" className="mc-art">
+    {[[10, 70], [28, 44], [46, 86], [64, 22], [82, 58], [100, 76]].map(([x, h]) => <rect key={x} x={x} y={104 - h} width="13" height={h} rx="2" className="mc-art-fill" />)}
+    <line x1="4" y1="106" x2="116" y2="106" />
+  </svg>;
+  return <svg viewBox="0 0 120 120" aria-hidden="true" className="mc-art">
+    <path d="M8 64 H112" /><path d="M40 64 C40 24, 84 24, 84 64" /><path d="M64 64 V104" />
+    <rect x="14" y="56" width="20" height="16" rx="4" className="mc-art-fill" /><rect x="70" y="56" width="20" height="16" rx="4" className="mc-art-dot" />
+    <circle cx="64" cy="104" r="6" className="mc-art-dot" />
+  </svg>;
+}
 const modes = [
   ['three', 'CPU die'],
   ['pixi', 'Particle bus'],
@@ -28,7 +53,7 @@ const modes = [
 function Player({ player, trace, liveIndex, sound }) {
   const t = trace.steps[player.index].t;
   const projected = player.index > liveIndex;
-  return <section className="panel player" aria-label="Trace playback">
+  return <section className="player mc-player" aria-label="Trace playback">
     <div className="player-buttons">
       <button type="button" className="icon-button bordered" aria-label="Previous step" disabled={player.index === 0} onClick={() => player.seek(player.index - 1)}><Icon name="left" /></button>
       <button type="button" className="button primary" onClick={player.toggle}>
@@ -100,7 +125,7 @@ function SkylineHud({ snap, trace }) {
       <div><dt>Amber tower</dt><dd>Waiting; height = wait streak</dd></div>
       <div><dt>Red slab</dt><dd>Blocked on I/O</dd></div>
       <div><dt>Grey block</dt><dd>Context-switch overhead</dd></div>
-      <div><dt>Green plane</dt><dd>Playhead (now)</dd></div>
+      <div><dt>Lime plane</dt><dd>Playhead (now)</dd></div>
     </dl>
   </>;
 }
@@ -142,47 +167,82 @@ function TraceView({ view, state, trace, liveIndex }) {
   const snap = useMemo(() => snapshot(trace, player.index, state.processes), [trace, player.index, state.processes]);
   const sound = useSonification(snap, player.index);
   const stepMs = player.follow ? 280 : 850 / player.speed;
-  return <>
-    <Player player={player} trace={trace} liveIndex={liveIndex} sound={sound} />
-    {view === 'rail' ? <section className="panel rail-stage" aria-label="Rail network of process states">
-      <Suspense fallback={<p className="loading">Loading the rail map…</p>}><RailNetwork snap={snap} index={player.index} stepMs={stepMs} /></Suspense>
-      <ul className="rail-events" aria-live="polite">
-        {snap.events.length ? snap.events.map((e, i) => <li key={`${snap.step.t}-${i}`}>
-          <span className={`event-kind ${e.kind.toLowerCase()}`}>{eventKinds[e.kind]}</span>{describe(e, trace, state.processes)}</li>)
-          : <li className="quiet">{snap.step.ran ? `P${snap.step.ran} runs one more unit.` : 'Waiting for the next step.'}</li>}
-      </ul>
-    </section> : <>{view === 'orbit' && <CameraBar cinematic={cinematic} editing={editing} busy={loadingDirector} onCinematic={toggleCinematic} onEdit={toggleEditing} />}
-    <section className="orbit-stage" aria-label={view === 'orbit' ? 'Process orbit: three-dimensional view of every process state' : 'Waiting skyline: three-dimensional view of waiting time per process'}>
-      <Suspense fallback={<p className="loading">Loading the 3D scene…</p>}>
-        {view === 'orbit' ? <ProcessOrbit snap={snap} index={player.index} director={cinematic ? director : null} /> : <WaitSkyline trace={trace} index={player.index} processes={state.processes} />}
-      </Suspense>
-      {view === 'orbit' ? <Hud snap={snap} trace={trace} processes={state.processes} /> : <SkylineHud snap={snap} trace={trace} />}
-    </section></>}
+  const still = useReducedMotion();
+  const label = replayModes.find(([id]) => id === view)[1];
+  const info = replayInfo[view];
+  const now = trace.steps[player.index].t;
+  const end = trace.steps.at(-1).t;
+  const art = policyPoster(trace.algorithm);
+  return <section className={`mc-stage mc-stage-${view}`} aria-labelledby="mc-stage-title">
+    <Fly className="mc-stage-card" still={still} from={{ y: 110, opacity: 0 }} offset={['start 1', 'start 0.7']}>
+      <header className="mc-stage-top">
+        <div className="mc-stage-title">
+          <p className="mc-eyebrow">Replay · {trace.algorithm === 'PRIORITY' ? 'Priority' : trace.algorithm}</p>
+          <h2 id="mc-stage-title">{label} <span>{info.grey}</span></h2>
+        </div>
+        <div className="mc-clock" aria-hidden="true">
+          <span>t =</span><strong>{now}</strong>
+          <small>of {end}{player.index > liveIndex ? ', projected' : ''}</small>
+        </div>
+        {art && <Fly as="img" className="mc-stage-poster" src={art} alt="" draggable="false" still={still}
+          from={{ rotateY: -80, rotate: 18, x: 60, opacity: 0 }} offset={['start 0.95', 'start 0.55']} />}
+      </header>
+      {view === 'orbit' && <CameraBar cinematic={cinematic} editing={editing} busy={loadingDirector} onCinematic={toggleCinematic} onEdit={toggleEditing} />}
+      {view === 'rail' ? <div className="rail-stage mc-screen mc-screen-light" role="group" aria-label="Rail network of process states">
+        <Suspense fallback={<p className="loading">Loading the rail map…</p>}><RailNetwork snap={snap} index={player.index} stepMs={stepMs} /></Suspense>
+        <ul className="rail-events" aria-live="polite">
+          {snap.events.length ? snap.events.map((e, i) => <li key={`${snap.step.t}-${i}`}>
+            <span className={`event-kind ${e.kind.toLowerCase()}`}>{eventKinds[e.kind]}</span>{describe(e, trace, state.processes)}</li>)
+            : <li className="quiet">{snap.step.ran ? `P${snap.step.ran} runs one more unit.` : 'Waiting for the next step.'}</li>}
+        </ul>
+      </div> : <div className="orbit-stage mc-screen" role="group" aria-label={view === 'orbit' ? 'Process orbit: three-dimensional view of every process state' : 'Waiting skyline: three-dimensional view of waiting time per process'}>
+        <Suspense fallback={<p className="loading">Loading the 3D scene…</p>}>
+          {view === 'orbit' ? <ProcessOrbit snap={snap} index={player.index} director={cinematic ? director : null} /> : <WaitSkyline trace={trace} index={player.index} processes={state.processes} />}
+        </Suspense>
+        {view === 'orbit' ? <Hud snap={snap} trace={trace} processes={state.processes} /> : <SkylineHud snap={snap} trace={trace} />}
+      </div>}
+      <Player player={player} trace={trace} liveIndex={liveIndex} sound={sound} />
+    </Fly>
     <p className="orbit-note">{notes[view]} Everything is drawn from the C engine's trace, so scrubbing and replay show exactly what the scheduler did. With sound on, each process plays its own note while it holds the CPU.</p>
-  </>;
+  </section>;
 }
 
 export default function MissionControl(props) {
   const { state } = props;
   const [view, setView] = useState('orbit');
   const { trace, index, error, loading } = useTrace(state);
+  const still = useReducedMotion();
 
   return <>
     <Intro title="Mission Control" description="Watch the scheduler as a living system: replay any run, scrub through time, and hear how each policy shares the CPU." />
-    <div className="mission-modes">
-      <div className="segmented" role="group" aria-label="Replay views, driven by the engine trace">
-        {replayModes.map(([id, label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
+    <section className="mc-views site-3d" aria-labelledby="mc-views-title">
+      <div className="mc-head">
+        <h2 id="mc-views-title">Pick a stage. <span>Replay it or watch it live.</span></h2>
+        <p>Replay views read the engine’s full trace, so you can scrub back and forth. Live views follow the clock as it runs.</p>
       </div>
-      <div className="segmented live-modes" role="group" aria-label="Live views">
-        <span>Live views</span>
-        {modes.map(([id, label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
+      <div className="mission-modes">
+        <div className="mc-replay" role="group" aria-label="Replay views, driven by the engine trace">
+          {replayModes.map(([id, label], i) => <Fly as="button" key={id} type="button" still={still} offset={staggered(i, 0.04, 1, 0.72)}
+            from={{ y: 120, rotateX: 55, rotate: (i - 1) * 5, opacity: 0 }}
+            className={`mc-view-card mc-tone-${replayInfo[id].tone}`} aria-pressed={view === id} onClick={() => setView(id)}>
+            <span className="mc-view-num" aria-hidden="true">0{i + 1}</span>
+            <ViewArt id={id} />
+            <strong>{label}</strong>
+            <small>{replayInfo[id].blurb}</small>
+            {view === id && <Bubble tone="dark" className="mc-on-stage">on stage</Bubble>}
+          </Fly>)}
+        </div>
+        <div className="segmented live-modes" role="group" aria-label="Live views">
+          <span>Live views</span>
+          {modes.map(([id, label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
+        </div>
       </div>
-    </div>
+    </section>
     <SimulationControls {...props} />
     {traceViews.has(view) ? <>
       <TraceStatus state={state} error={error} loading={loading} />
       {trace && <TraceView view={view} state={state} trace={trace} liveIndex={index} />}
-    </> : <div className="mission-single">
+    </> : <div className="mission-single mc-live-stage">
       <Suspense fallback={<p className="panel loading">Loading the visualization…</p>}>
         {view === 'three' && <ThreeCpuScene state={state} />}
         {view === 'pixi' && <PixiCircuitCanvas state={state} />}

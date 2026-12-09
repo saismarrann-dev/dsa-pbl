@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Icon from './Icon.jsx';
 import { request } from '../services/api.js';
-import { rankLabel, ruleFor } from '../lib/trace.js';
+import { colorFor, rankLabel, ruleFor } from '../lib/trace.js';
 
 /* Exercise mode: the student guesses the next dispatch; the C engine runs a copy forward
    to the actual next dispatch and grades the guess. */
@@ -25,14 +25,14 @@ export default function PredictQuiz({ state, busy, mutate }) {
 
   return <section className="panel quiz">
     <div className="panel-heading toolbar">
-      <div><h2>Exercise: predict the next dispatch</h2>
-        <p>Which process will the {state.algorithm} scheduler put on the CPU next? Think about the ready set, the running process’s slice, and upcoming arrivals. The engine checks your answer.</p></div>
-      <span className="quiz-score" aria-live="polite">{score.right} / {score.total} correct</span>
+      <div><h2>Predict the next dispatch. <span>The engine checks.</span></h2>
+        <p>Which process will the {state.algorithm} scheduler put on the CPU next? Think about the ready set, the running process’s slice, and upcoming arrivals. Pick one; the C engine runs a copy forward and grades it.</p></div>
+      <p className="quiz-score" aria-live="polite"><b>{score.right}</b><span>/ {score.total}</span><small>correct</small></p>
     </div>
     {state.status === 'DONE' || !candidates.length ? <p className="empty">The run is complete. Reset to practise again.</p> : <>
       <div className="quiz-options" role="group" aria-label="Your prediction">
         {candidates.map(p => <button type="button" key={p.pid} className={`button ${fresh && result.guess === p.pid ? (result.correct ? 'right' : 'wrong') : ''}`}
-          disabled={busy || fresh} onClick={() => guess(p.pid)}><code>P{p.pid}</code> {p.name}</button>)}
+          disabled={busy || fresh} onClick={() => guess(p.pid)}><i className="quiz-dot" aria-hidden="true" style={{ background: colorFor(state.processes, p.pid) }} /><code>P{p.pid}</code> {p.name}</button>)}
       </div>
       {error && <p role="alert" className="error banner">{error}</p>}
       {fresh && <div className={`quiz-result ${result.correct ? 'right' : 'wrong'}`} aria-live="polite">

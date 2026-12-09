@@ -8,7 +8,8 @@ import { processColors } from '../lib/trace.js';
    processes between hubs, and every migration, steal, or affinity-missed wake-up thickens the
    edge between the two cores, so the run's load-balancing traffic builds up as a graph. */
 
-const coreColors = ['#3f7fd6', '#d19a2a', '#4d9a72', '#b5574a'];
+const coreColors = ['#2733ff', '#ff6a1f', '#1f8a4c', '#8a2be2'];
+const edgeColors = { migrate: '#ffffff', steal: '#e3fb6c', wake: '#ff9bd2' };
 const moves = new Set(['MIGRATE', 'STEAL']);
 
 function corePosition(core, cores) {
@@ -64,20 +65,23 @@ export default function MigrationGraph({ run, processes }) {
       wheelSensitivity: 0.2,
       style: [
         { selector: 'node.core', style: {
-          shape: 'round-rectangle', width: 116, height: 66, 'background-color': '#fffdf7', 'border-width': 2.5, 'border-color': 'data(color)',
-          label: 'data(label)', 'text-valign': 'top', 'text-margin-y': -8, 'font-size': 13, 'font-weight': 700, color: '#242720'
+          shape: 'round-rectangle', width: 116, height: 66, 'background-color': 'data(color)', 'border-width': 0,
+          label: 'data(label)', 'text-valign': 'center', 'font-size': 15, 'font-weight': 700, color: '#ffffff',
+          'font-family': 'Inter Tight Variable, Inter Tight, Helvetica Neue, Arial, sans-serif'
         } },
         { selector: 'node.proc', style: {
-          width: 34, height: 34, 'background-color': 'data(color)', 'border-width': 1.5, 'border-color': 'rgba(0,0,0,.3)',
-          label: 'data(label)', 'text-valign': 'center', 'font-size': 9.5, 'font-weight': 700, color: '#15161a',
+          width: 36, height: 36, 'background-color': 'data(color)', 'border-width': 2.5, 'border-color': '#ffffff',
+          label: 'data(label)', 'text-valign': 'center', 'font-size': 9.5, 'font-weight': 700, color: '#111111',
+          'font-family': 'Inter Tight Variable, Inter Tight, Helvetica Neue, Arial, sans-serif',
           'transition-property': 'opacity, border-width, border-color', 'transition-duration': '250ms'
         } },
-        { selector: 'node.proc.blocked', style: { opacity: 0.55, 'border-color': '#b5574a', 'border-width': 3, 'border-style': 'dashed' } },
+        { selector: 'node.proc.blocked', style: { opacity: 0.6, 'border-color': '#ff9bd2', 'border-width': 3, 'border-style': 'dashed' } },
         { selector: 'node.proc.done', style: { opacity: 0.28 } },
         { selector: 'edge', style: {
           width: 'data(width)', 'line-color': 'data(color)', 'target-arrow-color': 'data(color)', 'target-arrow-shape': 'triangle',
           'curve-style': 'bezier', 'control-point-step-size': 60, label: 'data(label)', 'font-size': 10.5, 'font-weight': 600,
-          color: '#242720', 'text-background-color': '#fffdf7', 'text-background-opacity': 0.9, 'text-background-padding': 3, opacity: 0.85
+          color: '#ffffff', 'text-background-color': '#111111', 'text-background-opacity': 0.92, 'text-background-padding': 4,
+          'text-background-shape': 'round-rectangle', 'font-family': 'Inter Tight Variable, Inter Tight, Helvetica Neue, Arial, sans-serif', opacity: 0.9
         } },
         { selector: 'edge.steal', style: { 'line-style': 'dashed' } },
         { selector: 'edge.flash', style: { opacity: 1, 'underlay-color': 'data(color)', 'underlay-opacity': 0.25, 'underlay-padding': 6 } }
@@ -120,7 +124,7 @@ export default function MigrationGraph({ run, processes }) {
       group: 'edges', classes: `${edge.kind}${edge.last === t ? ' flash' : ''}`,
       data: {
         id: edge.id, source: edge.source, target: edge.target, width: 2 + edge.count * 2,
-        color: edge.kind === 'steal' ? '#a2475f' : edge.kind === 'wake' ? '#2f8f9d' : '#285c4c',
+        color: edgeColors[edge.kind],
         label: `${edge.kind === 'steal' ? 'steal' : edge.kind === 'wake' ? 'wake elsewhere' : 'migrate'} ×${edge.count} (${[...new Set(edge.pids)].map(p => `P${p}`).join(', ')})`
       }
     })));
@@ -148,9 +152,9 @@ export default function MigrationGraph({ run, processes }) {
     <div className="migration-canvas" ref={container} role="img"
       aria-label={`Migration graph across ${run.cores} cores at t=${t}: ${traffic(run, t).map(e => `${e.kind} core ${e.source.slice(4)} to core ${e.target.slice(4)} ×${e.count}`).join('; ') || 'no migrations yet'}.`} />
     <div className="legend">
-      <span><i style={{ background: '#285c4c' }} />Load-balancer migration</span>
-      <span><i style={{ background: '#a2475f' }} />Work steal (dashed)</span>
-      <span><i style={{ background: '#2f8f9d' }} />Wake-up on another core</span>
+      <span><i style={{ background: edgeColors.migrate }} />Load-balancer migration</span>
+      <span><i style={{ background: edgeColors.steal }} />Work steal (dashed)</span>
+      <span><i style={{ background: edgeColors.wake }} />Wake-up on another core</span>
       <span><i className="blocked-key" />Blocked on I/O</span>
       <span aria-live="polite">{recent.length ? recent.map(e => `t=${e.t}: P${e.pid} core ${e.from} → ${e.to}`).join(' · ') : ''}</span>
     </div>

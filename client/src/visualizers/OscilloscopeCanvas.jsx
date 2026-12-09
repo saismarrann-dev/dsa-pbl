@@ -41,7 +41,7 @@ export default function OscilloscopeCanvas({ state }) {
       readyBuf.shift();
 
       // Background + Phosphor Grid
-      ctx.fillStyle = '#090e0b';
+      ctx.fillStyle = '#0a0c33';
       ctx.fillRect(0, 0, w, h);
       ctx.strokeStyle = 'rgba(103, 214, 164, 0.09)';
       ctx.lineWidth = 1;

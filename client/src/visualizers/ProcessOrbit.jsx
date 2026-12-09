@@ -22,7 +22,7 @@ function labelTexture(text) {
   const g = canvas.getContext('2d');
   g.font = '600 26px "Segoe UI", system-ui, sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = 'rgba(232, 240, 234, 0.92)';
+  g.fillStyle = 'rgba(255, 255, 255, 0.95)';
   g.fillText(text, 64, 24);
   const texture = new THREE.CanvasTexture(canvas);
   texture.anisotropy = 4;
@@ -85,12 +85,12 @@ function Core({ running, recent, progress, switching }) {
   const mesh = useRef();
   const light = useRef();
   const source = running ?? recent;
-  const color = useMemo(() => new THREE.Color(source ? colorOf(source.order) : '#3a4a42'), [source]);
+  const color = useMemo(() => new THREE.Color(source ? colorOf(source.order) : '#3a3f8a'), [source]);
   useFrame(({ clock }) => {
     const pulse = reduceMotion ? 1 : 1 + Math.sin(clock.elapsedTime * (switching ? 22 : 3)) * (switching ? 0.12 : 0.04);
     mesh.current.scale.setScalar(pulse);
     const material = mesh.current.material;
-    material.emissive.lerp(switching ? new THREE.Color('#f2f5f3') : color, 0.12);
+    material.emissive.lerp(switching ? new THREE.Color('#ffffff') : color, 0.12);
     material.emissiveIntensity = damp(material.emissiveIntensity, running ? 1.35 : recent ? 0.55 : 0.25, 6, 1 / 60);
     light.current.color.copy(material.emissive);
     light.current.intensity = running ? 22 : recent ? 10 : 5;
@@ -98,7 +98,7 @@ function Core({ running, recent, progress, switching }) {
   return <group>
     <mesh ref={mesh}>
       <icosahedronGeometry args={[0.78, 3]} />
-      <meshStandardMaterial color="#1b2620" emissive={color} emissiveIntensity={0.4} roughness={0.25} toneMapped={false} />
+      <meshStandardMaterial color="#141850" emissive={color} emissiveIntensity={0.4} roughness={0.25} toneMapped={false} />
     </mesh>
     <pointLight ref={light} intensity={10} distance={18} decay={1.6} />
     {running && <mesh rotation-x={-Math.PI / 2} key={Math.round(progress * 100)}>
@@ -123,7 +123,7 @@ function Pulse({ trigger, strong }) {
   });
   return <mesh ref={mesh} rotation-x={-Math.PI / 2} visible={false}>
     <ringGeometry args={[0.95, 1.05, 96]} />
-    <meshBasicMaterial color={strong ? '#f4f7f5' : '#7fd1aa'} transparent toneMapped={false} side={THREE.DoubleSide} />
+    <meshBasicMaterial color={strong ? '#ffffff' : '#e3fb6c'} transparent toneMapped={false} side={THREE.DoubleSide} />
   </mesh>;
 }
 
@@ -187,7 +187,7 @@ function Starfield() {
     g.setAttribute('position', new THREE.BufferAttribute(points, 3));
     return g;
   }, []);
-  return <points geometry={geometry}><pointsMaterial size={0.07} color="#9db8aa" transparent opacity={0.55} /></points>;
+  return <points geometry={geometry}><pointsMaterial size={0.07} color="#c9ceff" transparent opacity={0.55} /></points>;
 }
 
 export default function ProcessOrbit({ snap, index, director }) {
@@ -200,15 +200,15 @@ export default function ProcessOrbit({ snap, index, director }) {
   const dispatched = snap.events.some(e => e.kind === 'DISPATCH');
 
   return <Canvas camera={{ position: [0, 7.5, 13.5], fov: 45 }} dpr={[1, 2]} gl={{ antialias: true, powerPreference: 'high-performance' }}>
-    <color attach="background" args={['#0b1310']} />
-    <fog attach="fog" args={['#0b1310', 16, 40]} />
+    <color attach="background" args={['#0a0c33']} />
+    <fog attach="fog" args={['#0a0c33', 16, 40]} />
     <ambientLight intensity={0.28} />
     <Starfield />
     <Core running={running} recent={recent} progress={progress} switching={Boolean(snap.step.loading)} />
     {Array.from({ length: Math.max(ready, 1) }, (_, rank) =>
-      <Ring key={rank} radius={RANK_BASE + rank * RANK_GAP} color="#6fae8f" opacity={rank === 0 ? 0.42 : 0.16} />)}
-    <Ring radius={IO_RADIUS} y={-0.5} color="#c2665a" opacity={0.32} width={0.02} />
-    <Ring radius={2.3} y={HALO_Y} color="#8fd3b0" opacity={0.25} />
+      <Ring key={rank} radius={RANK_BASE + rank * RANK_GAP} color="#b9c0ff" opacity={rank === 0 ? 0.42 : 0.16} />)}
+    <Ring radius={IO_RADIUS} y={-0.5} color="#ff6a1f" opacity={0.5} width={0.02} />
+    <Ring radius={2.3} y={HALO_Y} color="#e3fb6c" opacity={0.4} />
     {snap.bodies.map(body => <Body key={body.pid} body={body} total={total} />)}
     <Pulse trigger={dispatched ? index : 0} strong={switched} />
     <Controls enabled={!director} />

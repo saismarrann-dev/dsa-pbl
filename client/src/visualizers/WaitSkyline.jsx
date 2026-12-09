@@ -13,9 +13,9 @@ import { processColors } from '../lib/trace.js';
 const LENGTH = 26, ROW = 1.15;
 const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const colorOf = order => processColors[order % processColors.length];
-const READY_COLOR = '#e0a43a', BLOCKED_COLOR = '#c2665a', SWITCH_COLOR = '#8e98a4';
+const READY_COLOR = '#ffb21f', BLOCKED_COLOR = '#ff4d3d', SWITCH_COLOR = '#9aa0c8';
 
-function sprite(text, color = 'rgba(226, 236, 230, .92)', size = 26) {
+function sprite(text, color = 'rgba(255, 255, 255, .95)', size = 26) {
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 64;
   const g = canvas.getContext('2d');
@@ -89,7 +89,7 @@ function Playhead({ x, rows }) {
   useFrame(() => { if (mesh.current) mesh.current.position.x += (x - mesh.current.position.x) * 0.18; });
   return <mesh ref={mesh} position={[x, 1.5, 0]}>
     <boxGeometry args={[0.03, 3, rows * ROW + 0.8]} />
-    <meshBasicMaterial color="#8fe0b8" transparent opacity={0.85} toneMapped={false} />
+    <meshBasicMaterial color="#e3fb6c" transparent opacity={0.85} toneMapped={false} />
   </mesh>;
 }
 
@@ -98,7 +98,7 @@ function Labels({ trace, processes, end, unit }) {
     const rows = trace.lanes.map(lane => ({ pid: lane.pid, texture: sprite(`P${lane.pid}`) }));
     const step = Math.max(1, Math.ceil(end / 10));
     const ticks = [];
-    for (let t = 0; t <= end; t += step) ticks.push({ t, texture: sprite(`${t}`, 'rgba(160, 186, 172, .85)', 22) });
+    for (let t = 0; t <= end; t += step) ticks.push({ t, texture: sprite(`${t}`, 'rgba(185, 192, 255, .9)', 22) });
     return { rows, ticks };
   }, [trace, end]);
   useEffect(() => () => {
@@ -138,15 +138,15 @@ export default function WaitSkyline({ trace, index, processes }) {
   const now = trace.steps[index].t;
   const rows = trace.lanes.length;
   return <Canvas camera={{ position: [-6, 17, 23], fov: 42 }} dpr={[1, 2]} gl={{ antialias: true }}>
-    <color attach="background" args={['#0b1310']} />
-    <fog attach="fog" args={['#0b1310', 28, 60]} />
-    <hemisphereLight args={['#dfeee6', '#0b1310', 0.7]} />
+    <color attach="background" args={['#0a0c33']} />
+    <fog attach="fog" args={['#0a0c33', 28, 60]} />
+    <hemisphereLight args={['#e6e8ff', '#0a0c33', 0.7]} />
     <directionalLight position={[-8, 14, 10]} intensity={1.6} />
     <mesh rotation-x={-Math.PI / 2} position={[0, -0.01, 0]}>
       <planeGeometry args={[LENGTH + 6, rows * ROW + 4]} />
-      <meshStandardMaterial color="#121d18" roughness={1} />
+      <meshStandardMaterial color="#10144a" roughness={1} />
     </mesh>
-    <gridHelper args={[LENGTH + 6, Math.round((LENGTH + 6) / 1), '#1f3329', '#16241d']} position={[0, 0, 0]} />
+    <gridHelper args={[LENGTH + 6, Math.round((LENGTH + 6) / 1), '#2a3190', '#1a1f66']} position={[0, 0, 0]} />
     <Blocks blocks={blocks} unit={unit} now={now} ghost={false} />
     <Blocks blocks={blocks} unit={unit} now={now} ghost />
     <Playhead x={-LENGTH / 2 + now * unit} rows={rows} />

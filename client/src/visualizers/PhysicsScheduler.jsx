@@ -28,7 +28,7 @@ export default function PhysicsScheduler({ state }) {
         width,
         height,
         wireframes: false,
-        background: '#0d120f'
+        background: '#0a0c33'
       }
     });
 
@@ -118,7 +118,7 @@ export default function PhysicsScheduler({ state }) {
 
       // Draw PIDs on orbs
       ctx.setLineDash([]);
-      ctx.fillStyle = '#0d120f';
+      ctx.fillStyle = '#0a0c33';
       ctx.font = '700 11px ui-monospace, monospace';
       ctx.textBaseline = 'middle';
       for (const body of bodiesByPid.values()) {

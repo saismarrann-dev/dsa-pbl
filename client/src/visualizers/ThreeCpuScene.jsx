@@ -31,8 +31,8 @@ export default function ThreeCpuScene({ state }) {
     const width = container.clientWidth || 720;
     const height = 420;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0c110e');
-    scene.fog = new THREE.FogExp2('#0c110e', 0.036);
+    scene.background = new THREE.Color('#0a0c33');
+    scene.fog = new THREE.FogExp2('#0a0c33', 0.036);
 
     const camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 100);
     camera.position.set(0, 6.4, 11);

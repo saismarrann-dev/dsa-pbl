@@ -1,0 +1,121 @@
+/* Re-skins the old workspace pages in the site look. The old components read CSS variables, so most of
+   the change is new values for those variables inside .site.skin; the rest restyles shared pieces
+   (panels, buttons, inputs, tables) as soft white cards, black pills and rounded fields. */
+.site.skin {
+  --bg: #f7f7f5;
+  --sidebar: #f1f1ee;
+  --panel: #ffffff;
+  --inset: #f3f3f0;
+  --line: #ebebe7;
+  --border: #dcdcd6;
+  --text: #111111;
+  --muted: #66665f;
+  --subtle: #7a7a73;
+  --accent: #2733ff;
+  --accent-solid: #111111;
+  --accent-border: #b9bdff;
+  --tint: #eef0ff;
+  --green: #1f8a4c;
+  --mono: "Inter Tight Variable", "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --legacy-font-display: "Inter Tight Variable", "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --legacy-color-fffdf7: #ffffff;
+  --legacy-color-1d473b: #2a2a2a;
+  --legacy-color-28634f: #1f8a4c;
+  --legacy-color-dfede3: #e2f5e9;
+  --legacy-color-e1edf3: #e8ecff;
+  --legacy-color-2b6478: #2733ff;
+  --legacy-color-ddd9cf: #e4e4df;
+  --legacy-color-ece8dd: #f1f1ed;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Hero ---------- */
+.skin-hero {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 40px;
+  min-height: 440px; padding-block: 18px 44px;
+}
+.skin-hero h1 { margin: 0; font-size: clamp(2.8rem, 5.2vw, 4.8rem); font-weight: 500; line-height: 0.98; letter-spacing: -0.055em; text-wrap: balance; transform-origin: 0 100%; }
+.skin-hero h1 span { display: block; }
+.skin-hero-sub { max-width: 46ch; margin: 22px 0 0; color: var(--site-ink-2); font-size: 1rem; line-height: 1.55; }
+.skin-hero-facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 0; padding: 0; list-style: none; }
+.skin-hero-facts li { padding: 8px 14px; border-radius: 999px; background: #ececea; font-size: 0.85rem; color: var(--site-ink-2); }
+.skin-hero-facts b { color: var(--site-ink); font-weight: 700; }
+.skin-b1 { top: 18%; right: 34%; }
+.skin-b2 { bottom: 16%; right: 4%; animation-delay: -2.2s; }
+
+.skin-stage { position: relative; height: 380px; perspective: 1100px; cursor: grab; }
+.skin-stack { position: absolute; inset: 0; transform-style: preserve-3d; }
+.skin-stack-card {
+  position: absolute; top: 34px; left: calc(50% - 120px); width: 220px; height: auto; aspect-ratio: 3 / 4;
+  border-radius: 20px; box-shadow: 0 34px 60px -26px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(0 0 0 / 0.06);
+  backface-visibility: hidden;
+}
+
+/* ---------- Page body ---------- */
+.skin-body { display: grid; gap: 18px; padding-bottom: 40px; }
+/* The hero replaces each page's own title; any actions the title carried stay, right aligned. */
+.skin-body > .intro { justify-content: flex-end; }
+.skin-body > .intro > div:first-child { display: none; }
+.skin-body > .intro:not(:has(.actions)) { display: none; }
+
+/* 3D reveal: panels start tipped back and low, and settle as they scroll into view. */
+.skin-reveal {
+  opacity: 0; transform: perspective(1400px) translateY(90px) rotateX(24deg) scale(0.95); transform-origin: 50% 0%;
+  transition: opacity 600ms ease-out, transform 900ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.skin-reveal.is-in { opacity: 1; transform: none; }
+
+/* ---------- Shared pieces ---------- */
+.site.skin h2 { font-size: 1.12rem; font-weight: 600; line-height: 1.25; letter-spacing: -0.025em; }
+.site.skin .skin-hero h1 + *, .site.skin .skin-hero h2 { letter-spacing: inherit; }
+.site.skin h3 { font-size: 0.85rem; font-weight: 600; letter-spacing: -0.01em; }
+.site.skin p { color: var(--muted); }
+.site.skin .skin-hero p.site-eyebrow { color: var(--site-ink-2); }
+.site.skin label { color: var(--muted); font-weight: 500; }
+
+.site.skin .panel {
+  border: 0; border-radius: 24px; background: var(--panel);
+  box-shadow: 0 26px 54px -38px rgb(0 0 0 / 0.38), 0 0 0 1px rgb(0 0 0 / 0.04);
+  overflow: hidden;
+}
+.site.skin .panel-heading { padding: 22px 24px 14px; }
+.site.skin .panel-heading p { font-size: 0.85rem; }
+
+.site.skin .button, .site.skin .segmented button, .site.skin .tabs button, .site.skin .frame-list button {
+  min-height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: #efefec; color: var(--text);
+  font-size: 0.82rem; font-weight: 600; transition: background 160ms ease-out, transform 160ms ease-out, color 160ms ease-out;
+}
+.site.skin .button:not(:disabled):hover, .site.skin .tabs button:hover, .site.skin .segmented button:hover, .site.skin .frame-list button:hover { background: #e4e4e0; border-color: transparent; transform: translateY(-1px); }
+.site.skin .button.primary { background: var(--text); color: #fff; padding-inline: 20px; box-shadow: 0 8px 18px -10px rgb(0 0 0 / 0.6); }
+.site.skin .button.primary:not(:disabled):hover { background: #2a2a2a; }
+.site.skin .button.subtle, .site.skin .icon-button { background: transparent; color: var(--muted); }
+.site.skin .icon-button { border-radius: 50%; border: 0; }
+.site.skin .icon-button:not(:disabled):hover { background: #efefec; }
+.site.skin .segmented, .site.skin .tabs { gap: 4px; }
+.site.skin .frame-list button[aria-pressed='true'], .site.skin .tabs button[aria-pressed='true'], .site.skin .segmented button[aria-pressed='true'],
+.site.skin .tabs button[aria-selected='true'] { background: var(--text); color: #fff; border-color: transparent; }
+.site.skin button:disabled { background: #f1f1ee; color: #a8a8a2; }
+
+.site.skin input:not([type='range']), .site.skin select, .site.skin .search {
+  min-height: 38px; border: 0; border-radius: 12px; background: var(--inset); box-shadow: inset 0 0 0 1px var(--line); font-size: 0.85rem;
+}
+.site.skin .search input { box-shadow: none; }
+.site.skin input[type='range'] { accent-color: var(--text); }
+
+.site.skin table { font-size: 0.82rem; }
+.site.skin thead { background: transparent; }
+.site.skin thead th { border-top: 0; color: var(--subtle); font-size: 0.75rem; font-weight: 500; }
+.site.skin td, .site.skin th { border-bottom-color: var(--line); }
+.site.skin .process-cell code, .site.skin .activity-events code { border-radius: 999px; background: var(--tint); color: var(--accent); }
+
+.site.skin .metric strong { font-weight: 700; letter-spacing: -0.05em; }
+.site.skin .metric-icon { border-radius: 12px; }
+.site.skin .collection li, .site.skin .bucket { border: 0; border-radius: 14px; background: var(--inset); }
+.site.skin .gantt-scroll { border: 0; border-radius: 16px; }
+.site.skin .banner { border: 0; border-radius: 16px; }
+.site.skin .loading, .site.skin .empty { color: var(--muted); }
+.site.skin dialog { border: 0; border-radius: 24px; box-shadow: 0 40px 80px -30px rgb(0 0 0 / 0.5); }
+
+@media (prefers-reduced-motion: reduce) {
+  .skin-reveal { opacity: 1; transform: none; transition: none; }
+}

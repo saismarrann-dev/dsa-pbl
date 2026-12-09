@@ -1,4 +1,7 @@
 const fmt = value => Number(value.toFixed(3)).toString();
+/* The working, then the answer set large. */
+const Eq = ({ work, result, unit }) => <><span className="dv-work">{work} =</span> <b className="dv-result">{result}</b>{unit && <span className="dv-unit"> {unit}</span>}</>;
+const None = ({ children }) => <span className="dv-none">{children}</span>;
 
 /* "Show your work": each metric derived from raw timestamps, the way an exam answer would. */
 export default function MetricDerivation({ state }) {
@@ -13,7 +16,7 @@ export default function MetricDerivation({ state }) {
   const shareSquares = shares.reduce((a, b) => a + b * b, 0);
 
   return <section className="panel derivation">
-    <div className="panel-heading"><h2>Show your work</h2>
+    <div className="panel-heading"><h2>Show your work, <span>from raw timestamps.</span></h2>
       <p>Metrics derived step by step from each process’s timestamps. A = arrival, F = first dispatch, C = completion, B = CPU burst, IO = I/O time.</p></div>
     <div className="table-scroll"><table>
       <thead><tr><th scope="col">Process</th><th scope="col">A</th><th scope="col">F</th><th scope="col">C</th><th scope="col">B + IO</th>
@@ -31,12 +34,12 @@ export default function MetricDerivation({ state }) {
       })}</tbody>
     </table></div>
     <dl className="derivation-totals">
-      <div><dt>Average waiting</dt><dd>{done.length ? `(${done.map(p => p.waiting).join(' + ')}) ÷ ${done.length} = ${fmt(sum('waiting') / done.length)}` : 'Needs a completed process'}</dd></div>
-      <div><dt>Average turnaround</dt><dd>{done.length ? `(${done.map(p => p.turnaround).join(' + ')}) ÷ ${done.length} = ${fmt(sum('turnaround') / done.length)}` : 'Needs a completed process'}</dd></div>
-      <div><dt>CPU utilization</dt><dd>{time ? `busy ${busy} ÷ elapsed ${time} = ${fmt(100 * busy / time)}%` : 'Clock has not started'}
+      <div><dt>Average waiting</dt><dd>{done.length ? <Eq work={`(${done.map(p => p.waiting).join(' + ')}) ÷ ${done.length}`} result={fmt(sum('waiting') / done.length)} /> : <None>Needs a completed process</None>}</dd></div>
+      <div><dt>Average turnaround</dt><dd>{done.length ? <Eq work={`(${done.map(p => p.turnaround).join(' + ')}) ÷ ${done.length}`} result={fmt(sum('turnaround') / done.length)} /> : <None>Needs a completed process</None>}</dd></div>
+      <div><dt>CPU utilization</dt><dd>{time ? <Eq work={`busy ${busy} ÷ elapsed ${time}`} result={`${fmt(100 * busy / time)}%`} /> : <None>Clock has not started</None>}
         {state.metrics.overhead > 0 && <small>{state.metrics.overhead} units went to context-switch overhead ({state.metrics.switches} switches × {state.switchCost}); they count as elapsed but not busy.</small>}</dd></div>
-      <div><dt>Throughput</dt><dd>{time ? `${done.length} completed ÷ ${time} = ${fmt(done.length / time)} jobs per unit` : 'Clock has not started'}</dd></div>
-      <div><dt>Jain fairness</dt><dd>{shareSquares ? `(Σxᵢ)² ÷ (n·Σxᵢ²) = ${fmt(shareSum ** 2)} ÷ (${eligible.length} × ${fmt(shareSquares)}) = ${fmt(shareSum ** 2 / (eligible.length * shareSquares))}` : 'Needs CPU service'}
+      <div><dt>Throughput</dt><dd>{time ? <Eq work={`${done.length} completed ÷ ${time}`} result={fmt(done.length / time)} unit="jobs per unit" /> : <None>Clock has not started</None>}</dd></div>
+      <div><dt>Jain fairness</dt><dd>{shareSquares ? <Eq work={`(Σxᵢ)² ÷ (n·Σxᵢ²) = ${fmt(shareSum ** 2)} ÷ (${eligible.length} × ${fmt(shareSquares)})`} result={fmt(shareSum ** 2 / (eligible.length * shareSquares))} /> : <None>Needs CPU service</None>}
         <small>xᵢ = CPU received ÷ time in system. 1 means perfectly equal service.</small></dd></div>
     </dl>
   </section>;
