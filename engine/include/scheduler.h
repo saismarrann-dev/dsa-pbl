@@ -81,5 +81,7 @@ typedef struct {
 int sim_rank_ready(const Simulation *simulation, RankEntry out[MAX_PROCESSES]);
 /* Runs a copy forward until the next dispatch. Returns its PID (0 if none) and time. */
 void sim_replay(Simulation *copy, const Simulation *live, int until);
+/* Same workload and settings as live, scheduled by a different policy. */
+void sim_replay_as(Simulation *copy, const Simulation *live, Algorithm algorithm, int until);
 int sim_next_dispatch(const Simulation *simulation, int *at);
 #endif

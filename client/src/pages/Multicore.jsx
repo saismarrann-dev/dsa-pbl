@@ -3,6 +3,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { Intro } from './Dashboard.jsx';
 import { request } from '../services/api.js';
 import { colorFor, workloadKey } from '../lib/trace.js';
+import ThreadView from '../visualizers/ThreadView.jsx';
 
 const MigrationGraph = lazy(() => import('../visualizers/MigrationGraph.jsx'));
 
@@ -26,18 +27,21 @@ export default function Multicore({ state }) {
   const [steal, setSteal] = useState(false);
   const [result, setResult] = useState(null);
   const [all, setAll] = useState(false);
+  const [recording, setRecording] = useState(0);
   const key = JSON.stringify([workloadKey(state), cores, balance, steal]);
+  /* Record again reruns the same schedule only to capture fresh thread timings. */
+  const requestKey = `${key}#${recording}`;
 
   useEffect(() => {
     if (!state.total) return;
     const abort = new AbortController();
     request('/simulation/multicore', 'POST', { cores, balance, steal }, abort.signal)
-      .then(run => setResult({ key, run }))
-      .catch(error => { if (!abort.signal.aborted) setResult({ key, error: error.message }); });
+      .then(run => setResult({ key: requestKey, run }))
+      .catch(error => { if (!abort.signal.aborted) setResult({ key: requestKey, error: error.message }); });
     return () => abort.abort();
-  }, [key]);
+  }, [requestKey]);
 
-  const current = result?.key === key ? result : null;
+  const current = result?.key === requestKey ? result : result?.key?.startsWith(`${key}#`) ? result : null;
   const run = current?.run;
   const samples = useMemo(() => run ? run.samples.map(s => ({ t: s.t, ...Object.fromEntries(s.lengths.map((n, c) => [`core${c}`, n])) })) : [], [run]);
   const names = new Map(state.processes.map(p => [p.pid, p.name]));
@@ -93,6 +97,7 @@ export default function Multicore({ state }) {
         {run.cores > 1 && <Suspense fallback={<p className="panel loading">Loading the migration graph…</p>}>
           <MigrationGraph key={key} run={run} processes={state.processes} />
         </Suspense>}
+        <ThreadView run={run} busy={result?.key !== requestKey} onRerun={() => setRecording(n => n + 1)} />
         <div className="trace-charts">
           <article className="panel comparison-card">
             <header><h3>Run-queue length per core</h3><p>Balanced queues mean no core waits idle while another has a backlog. Turn on balancing or stealing to flatten the lines.</p></header>

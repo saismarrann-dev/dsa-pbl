@@ -86,6 +86,16 @@ static void test_multicore(void) {
         smp_run(smp, skew, 5, 2, 2, 0, true);
         assert(smp->time == stolen && smp->steals == steals && smp->event_count == events);
     }
+    /* Each thread recorded its own wall-clock spans, including waiting for its turn to steal. */
+    bool turns = false;
+    for (int core = 0; core < smp->threads; core++) {
+        assert(smp->span_count[core] > 0);
+        for (int i = 0; i < smp->span_count[core]; i++) {
+            assert(smp->spans[core][i].end >= smp->spans[core][i].start);
+            turns |= smp->spans[core][i].kind == SPAN_TURN;
+        }
+    }
+    assert(turns && smp->wall_ns > 0);
     smp_run(smp, skew, 5, 2, 2, 3, false);
     assert(smp->balances >= 1);
     for (int i = 0; i < smp->task_count; i++) assert(smp->tasks[i].completion > 0);

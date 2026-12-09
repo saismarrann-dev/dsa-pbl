@@ -54,6 +54,20 @@ A Red-Black Tree, a binary min-heap, a chained hash table, a linked queue and a 
 </td>
 <td valign="top">
 
+**🔬 What the threads really did**<br>
+A wall-clock recording of every pthread: running, dispatching, waiting for its turn, waiting at the barrier, and which hardware CPU the OS put it on.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**⚔️ Scheduler duel**<br>
+Race any two policies on the same jobs. Each side shows who's on the CPU, the ready queue in the engine's own order, and how long processes have waited so far, and a tug-of-war bar leans toward whoever is ahead.
+
+</td>
+<td valign="top">
+
 **🪐 Mission Control**<br>
 A 3D process orbit with sound and a cinematic camera, a waiting-time skyline, and a rail map of the process lifecycle. All of it is replayed from the engine's own trace.
 
@@ -92,7 +106,7 @@ npm ci
 npm run dev
 ```
 
-Open **[http://127.0.0.1:5173](http://127.0.0.1:5173)**. The dashboard starts with a five-process sample workload.
+Open **[http://127.0.0.1:5173](http://127.0.0.1:5173)**. You land on a home page where the engine schedules the sample workload live across four cores; **Open the dashboard** takes you into the workspace. Each page also has its own address, such as `#dashboard` or `#multicore`.
 
 The Express API listens on port **3001**; set `PORT` to change it. To build and serve the production bundle:
 
@@ -117,8 +131,9 @@ npm start          # → http://127.0.0.1:3001
 | 🌳 **Scheduler Inspector** | The policy's internal structure, the next candidate and its counters, a frame-by-frame replay of Red-Black Tree balancing, and *Why this process next?* |
 | 🔄 **Process Lifecycle** | Tokens moving through New → Ready → Running → Blocked → Exit, a kernel event log, *Show your work* metric derivations, and a *predict the next dispatch* quiz |
 | 📈 **CPU Timeline** | Gantt chart, per-process state lanes, ready-queue length, and the policy's own key over time (the vruntime race, aging, remaining burst) |
-| 🧵 **Multi-core** | Per-core timelines, speedup, migrations, steals, load imbalance, and a Cytoscape migration graph |
+| 🧵 **Multi-core** | Per-core timelines, speedup, migrations, steals, load imbalance, a Cytoscape migration graph, and a wall-clock recording of the engine's threads |
 | 🏁 **Performance** | Every policy on the same jobs: metrics, completion curves, busy/idle time, and CSV export |
+| ⚔️ **Scheduler Duel** | Two policies race on the same jobs on one clock, with live waiting totals and a winner |
 | 🧪 **Data Structure Lab** | Sandboxes for the tree, heap, hash table and queues, separate from the live run |
 | 🪐 **Mission Control** | Process orbit, waiting skyline and rail network, replayed from the engine trace |
 
@@ -215,6 +230,8 @@ sequenceDiagram
 | **Dispatch** | Other cores' queues (work stealing) | Cores take turns in core order using a mutex and condition variable |
 | **Bookkeeping** | Event log, clock, arrivals, balancer | Done by the last thread to reach the barrier, while the others wait |
 
+Each thread also records **what it did in real wall-clock time**: waiting for its turn, dispatching, running, waiting at the barrier, or bookkeeping, and which hardware CPU the OS ran it on. **Multi-core → What the threads really did** draws this recording like a profiler. **Record again** reruns the same schedule to capture fresh timings: the schedule never changes, but the timings do.
+
 Each core writes its events to its own buffer, and the buffers are merged in core order. The same workload therefore produces the **same schedule on every run**, whatever order the OS runs the threads in. The C tests check this with repeated runs, and the threaded engine reproduces the original single-threaded engine's output exactly. The API response reports `threads` (one per core) and `hostCpus` (CPUs on the machine).
 
 > [!NOTE]
@@ -274,8 +291,8 @@ dsa-pbl/
 │   └── src/            C data structures, schedulers, metrics, SMP engine, JSON protocol
 ├── server/             Express routes, validation, subprocess bridge, playback timer
 ├── client/src/
-│   ├── pages/          Overview, Inspector, Lifecycle, Timeline, Multi-core, Performance, Lab, Mission Control
-│   └── visualizers/    tree, orbit, skyline, rail network, migration graph, pipelines …
+│   ├── pages/          Landing, Overview, Inspector, Lifecycle, Timeline, Multi-core, Performance, Duel, Lab, Mission Control
+│   └── visualizers/    tree, orbit, skyline, rail network, migration graph, thread view, pipelines …
 └── tests/              C unit tests and Node API integration tests
 ```
 
@@ -304,8 +321,8 @@ dsa-pbl/
 | `POST` | `/api/simulation/sample` · `clear` · `workload` | Load the sample, clear the workload, or load a named `preset` |
 | `GET` | `/api/simulation/state` · `tree` · `statistics` · `comparison` | Inspect engine results |
 | `POST` | `/api/simulation/predict` | Grade a `{ pid }` guess for the next dispatch |
-| `POST` | `/api/simulation/multicore` | Run on `cores` (1–4) with an optional `balance` interval and work `steal` |
-| `GET` | `/api/simulation/trace` | Step-by-step replay under the live policy |
+| `POST` | `/api/simulation/multicore` | Run on `cores` (1–4) with an optional `balance` interval and work `steal`; the reply includes `threadTrace` |
+| `GET` | `/api/simulation/trace` | Step-by-step replay under the live policy, or under any policy with `?algorithm=SJF` |
 | `GET` `POST` | `/api/lab` | Read or change the lab structures |
 | `GET` | `/api/lab/example/:algorithm` | A sample workload for a policy |
 
@@ -335,8 +352,8 @@ npm run build          # production bundle
 | --- | --- |
 | **C structures** | Sorted and mixed tree mutations, duplicate vruntimes, both rotations, recoloring, red-leaf and black/root deletions, invariant checks, heap ties, hash collisions, circular wraparound |
 | **C schedulers** | All six policies on a common workload, idle periods, I/O, weights, MLFQ demotion and boosts, switch cost, dispatch ranking |
-| **C multicore** | Speedup on 1/2/4 cores, stealing and balancing, one thread per core, the same schedule on repeated threaded runs |
-| **API integration** | In-process HTTP through Express against the real C child process: validation, state, tree snapshots, comparison isolation, sandbox, playback, prediction, multicore |
+| **C multicore** | Speedup on 1/2/4 cores, stealing and balancing, one thread per core, the same schedule on repeated threaded runs, per-thread wall-clock spans |
+| **API integration** | In-process HTTP through Express against the real C child process: validation, state, tree snapshots, comparison isolation, sandbox, playback, prediction, multicore, thread traces, and per-policy traces whose ready time matches each policy's waiting time |
 
 📄 See **[PROJECT_REPORT.md](PROJECT_REPORT.md)** for the submission report, metric formulas, and sample results.
 

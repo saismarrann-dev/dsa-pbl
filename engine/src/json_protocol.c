@@ -485,11 +485,11 @@ static void trace_event(bool *first, int step, int t, const char *kind, int pid)
 
 /* Replays the workload under the live policy and reports, per step, what each process was
    doing, every scheduling event with its cause, and the ranked ready set behind each dispatch. */
-static void trace_json(const Simulation *live) {
+static void trace_json(const Simulation *live, Algorithm algorithm) {
     Simulation *sim = malloc(sizeof *sim);
     TraceBuffer *buffer = malloc(sizeof *buffer);
     if (!sim || !buffer) { free(sim); free(buffer); error("INTERNAL","Unable to allocate trace workspace"); return; }
-    sim_replay(sim,live,0);
+    sim_replay_as(sim,live,algorithm,0);
     printf("{\"ok\":true,\"algorithm\":\"%s\",\"quantum\":%d,\"switchCost\":%d,\"pids\":[",
            algorithm_names[sim->algorithm],sim->quantum,sim->switch_cost);
     for (int i = 0; i < sim->total; i++) printf("%s%d", i ? "," : "",sim->processes[i].pid);
@@ -538,7 +538,7 @@ static void trace_json(const Simulation *live) {
 
     /* Second pass: replay again, now emitting causal events. */
     printf("],\"events\":[");
-    sim_replay(sim,live,0);
+    sim_replay_as(sim,live,algorithm,0);
     bool first = true;
     for (int i = 0; i < sim->total; i++)
         if (sim->processes[i].state == READY) { trace_event(&first,0,0,"ARRIVE",sim->processes[i].pid); putchar('}'); }
@@ -682,7 +682,19 @@ static void smp_json(const Simulation *sim, int cores, int balance, bool steal) 
             if (t->cores_used & (1u << core)) { printf("%s%d", first ? "" : ",",core); first = false; }
         printf("]}");
     }
-    puts("]}");
+    /* Wall-clock trace of the core threads, in microseconds: [kind, unit, cpu, start, end] */
+    printf("],\"threadTrace\":{\"wallUs\":%.1f,\"kinds\":[", run->wall_ns / 1000.0);
+    for (int k = 0; k < SMP_SPAN_KINDS; k++) printf("%s\"%s\"", k ? "," : "",smp_span_names[k]);
+    printf("],\"threads\":[");
+    for (int core = 0; core < run->threads; core++) {
+        printf("%s[", core ? "," : "");
+        for (int i = 0; i < run->span_count[core]; i++) {
+            const SmpSpan *sp = &run->spans[core][i];
+            printf("%s[%d,%d,%d,%.1f,%.1f]", i ? "," : "",sp->kind,sp->unit,sp->cpu,sp->start / 1000.0,sp->end / 1000.0);
+        }
+        putchar(']');
+    }
+    puts("]}}");
     free(run);
 }
 
@@ -900,7 +912,18 @@ static void dispatch(Simulation *sim, Lab *lab, StepHistory *history, const Obje
         return;
     }
     if (strcmp(op,"compare") == 0) { compare_json(sim); return; }
-    if (strcmp(op,"trace") == 0) { trace_json(sim); return; }
+    if (strcmp(op,"trace") == 0) {
+        /* Optional algorithm: trace the same workload under another policy. */
+        const char *name = get_string(object,"algorithm");
+        Algorithm algorithm = sim->algorithm;
+        if (*name) {
+            algorithm = FCFS;
+            while (algorithm < ALGORITHM_COUNT && strcmp(name,algorithm_names[algorithm])) algorithm++;
+            if (algorithm == ALGORITHM_COUNT) { error("INVALID","Unknown scheduling algorithm"); return; }
+        }
+        trace_json(sim,algorithm);
+        return;
+    }
     if (strcmp(op,"predict") == 0) {
         int guess = get_int(object,"pid",0);
         if (guess < 0 || guess > 999999) { error("INVALID","Invalid PID"); return; }

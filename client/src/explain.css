@@ -169,3 +169,76 @@
 .event-kind.smp-complete { color: var(--st-done); }
 .event-kind.smp-block { color: var(--st-blocked); }
 .event-kind.smp-preempt { color: var(--st-ready); }
+
+/* Thread view: wall-clock recording of the engine's core threads */
+.thread-view-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-md); }
+.thread-view-head p { max-width: 70ch; }
+.thread-verdict { margin: 0 var(--space-md); padding: var(--space-sm) var(--space-md); background: var(--legacy-color-dfede3, #dfede3); border-radius: 4px; font-size: .8rem; max-width: 92ch; }
+.thread-controls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-md); padding: var(--space-md) var(--space-md) 0; font-size: .76rem; }
+.thread-controls label { display: flex; align-items: center; gap: var(--space-sm); }
+.thread-controls input { width: min(240px, 40vw); accent-color: var(--accent); }
+.thread-controls output, .thread-wall { font-family: var(--mono); color: var(--muted); }
+.thread-rows { position: relative; display: grid; gap: 8px; padding: var(--space-md) var(--space-md) 1.6rem; }
+.thread-row { display: grid; grid-template-columns: 7.5rem 1fr 5.5rem; gap: var(--space-sm); align-items: center; }
+.thread-label { display: grid; line-height: 1.25; font-size: .78rem; }
+.thread-label small { color: var(--muted); font-family: var(--mono); font-size: .66rem; }
+.thread-track { width: 100%; height: 34px; background: var(--legacy-color-fffdf7, #fffdf7); border: 1px solid var(--line); border-radius: 3px; display: block; }
+.thread-track rect { shape-rendering: crispEdges; }
+.thread-tick { stroke: var(--line); stroke-width: 1; }
+.thread-share { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line); }
+.thread-units { position: absolute; left: calc(var(--space-md) + 7.5rem + var(--space-sm)); right: calc(var(--space-md) + 5.5rem + var(--space-sm)); bottom: 4px; height: 1rem; }
+.thread-units span { position: absolute; translate: -2px 0; color: var(--muted); font-family: var(--mono); font-size: .62rem; white-space: nowrap; }
+.thread-legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 4px; vertical-align: -1px; }
+@media (max-width: 700px) {
+  .thread-row { grid-template-columns: 4.5rem 1fr; }
+  .thread-share { display: none; }
+  .thread-units { left: calc(var(--space-md) + 4.5rem + var(--space-sm)); right: var(--space-md); }
+  .thread-view-head { flex-direction: column; }
+}
+
+/* Scheduler duel */
+.duel-controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-md); }
+.duel-controls label { display: grid; gap: 4px; font-size: .72rem; color: var(--muted); }
+.duel-vs { align-self: center; padding-top: 1rem; font-family: var(--legacy-font-display); font-style: italic; font-size: 1.3rem; color: var(--muted); }
+.duel-play { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-left: auto; }
+.duel-clock { display: grid; grid-template-columns: auto 1fr; gap: var(--space-sm) var(--space-lg); align-items: center; padding: var(--space-md) var(--space-lg); }
+.duel-time { display: flex; align-items: baseline; gap: 6px; font-family: var(--mono); color: var(--muted); }
+.duel-time strong { font-size: 2.4rem; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; min-width: 2.5ch; text-align: right; }
+.duel-clock input[type="range"] { width: 100%; accent-color: var(--accent); }
+.duel-tug { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-sm); align-items: center; }
+.duel-tug-name { font-family: var(--mono); font-size: .72rem; font-weight: 700; }
+.duel-tug-bar { position: relative; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #cfe3d7, var(--line) 50%, #cfe3d7); }
+.duel-tug-bar::after { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--muted); }
+.duel-tug-bar i { position: absolute; top: 50%; width: 22px; height: 22px; translate: -50% -50%; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--panel); }
+.duel-lead { grid-column: 1 / -1; font-size: .8rem; color: var(--muted); }
+.duel-lead strong { color: var(--text); }
+.duel-result { padding: var(--space-md) var(--space-lg); border-radius: 6px; background: var(--accent); color: #fffdf7; font-size: .95rem; }
+.duel-result strong { font-family: var(--legacy-font-display); font-size: 1.35rem; font-weight: 500; margin-right: 6px; }
+.duel-arena { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); }
+.duel-side { display: grid; gap: var(--space-md); padding: var(--space-lg); align-content: start; transition: box-shadow var(--dur-short) ease; }
+.duel-side.winner { box-shadow: 0 0 0 2px var(--accent); }
+.duel-side-head h2 { font-family: var(--legacy-font-display); font-weight: 500; font-size: 1.5rem; letter-spacing: -.02em; }
+.duel-side-head p { color: var(--muted); font-size: .78rem; margin-top: 2px; }
+.duel-cpu { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--space-md); min-height: 108px; padding: var(--space-md) var(--space-lg); border-radius: 8px; background: #232923; color: #f3f1e8; overflow: hidden; }
+.duel-cpu::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 18% 50%, var(--chip) 0%, transparent 62%); opacity: .45; transition: background var(--dur-long) ease; }
+.duel-cpu-label { position: relative; font-family: var(--mono); font-size: .68rem; color: #a9ae9f; writing-mode: vertical-rl; rotate: 180deg; letter-spacing: .2em; }
+.duel-cpu-body { position: relative; display: grid; gap: 2px; }
+.duel-cpu-body strong { font-family: var(--mono); font-size: 2.6rem; line-height: 1; letter-spacing: -.04em; }
+.duel-cpu-body strong.idle { color: #a9ae9f; }
+.duel-cpu-body small { color: #cfd2c6; font-size: .76rem; }
+.duel-queues { display: grid; gap: var(--space-sm); }
+.duel-queue-label { display: block; margin-bottom: 4px; color: var(--muted); font-size: .7rem; }
+.duel-chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; align-items: center; }
+.duel-chip { display: inline-grid; place-items: center; min-width: 52px; height: 30px; padding: 0 10px; border-radius: 15px; color: #1f2520; font-family: var(--mono); font-size: .76rem; font-weight: 700; }
+.duel-chip.small { min-width: 42px; height: 24px; font-size: .68rem; opacity: .8; }
+.duel-empty { color: var(--muted); font-size: .72rem; font-style: italic; }
+.duel-gantt { position: relative; height: 22px; border-radius: 4px; background: var(--legacy-color-fffdf7, #fffdf7); border: 1px solid var(--line); overflow: hidden; }
+.duel-gantt span { position: absolute; top: 0; bottom: 0; box-shadow: inset -1px 0 0 rgb(255 255 255 / .6); }
+.duel-gantt i { position: absolute; top: 0; bottom: 0; width: 2px; background: #232923; }
+.duel-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-sm); margin: 0; }
+.duel-stats dt { color: var(--muted); font-size: .7rem; }
+.duel-stats dd { margin: 0; font-family: var(--mono); font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) {
+  .duel-arena { grid-template-columns: 1fr; }
+  .duel-play { margin-left: 0; }
+}

@@ -25,6 +25,7 @@ const paths = {
   settings: 'M4 7h16M4 17h16M8 4v6m8 4v6',
   sort: 'm8 9 4-4 4 4m-8 6 4 4 4-4',
   cores: 'M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z',
+  duel: 'M4 4l10 10m-3 1 4-4M4 4h4M4 4v4m16-4L10 14m3 1-4-4m11-7h-4m4 0v4M6 18l-2 2m14-2 2 2',
   cycle: 'M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18 3v4h-4M6 21v-4h4',
   shield: 'M12 22c-5-2-8-5-8-10V5l8-3 8 3v7c0 5-3 8-8 10Zm-3-10 2 2 4-4'
 };

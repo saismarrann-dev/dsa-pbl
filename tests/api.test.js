@@ -253,4 +253,32 @@ test('prediction quiz and multicore simulation are computed by the engine', asyn
   const busy = quad.timelines.flat().reduce((a, s) => a + s.end - s.start, 0);
   assert.equal(busy, state.processes.reduce((a, p) => a + p.burst, 0));
   await request('/simulation/multicore', 'POST', { cores: 9 }, 400);
+
+  /* Every core thread recorded its own wall-clock timeline, and stealing makes threads take turns. */
+  const trace = quad.threadTrace;
+  assert.deepEqual(trace.kinds, ['TURN', 'DISPATCH', 'EXECUTE', 'WAIT', 'BOOKKEEP']);
+  assert.equal(trace.threads.length, 4);
+  for (const spans of trace.threads) {
+    assert.ok(spans.length > 0);
+    for (const [kind, unit, , start, end] of spans) assert.ok(kind >= 0 && kind < 5 && unit >= 0 && end >= start);
+  }
+  const kindsSeen = new Set(trace.threads.flat().map(s => trace.kinds[s[0]]));
+  for (const kind of ['TURN', 'DISPATCH', 'EXECUTE', 'BOOKKEEP']) assert.ok(kindsSeen.has(kind), kind);
+});
+
+test('trace replays the same workload under any policy for the duel', async t => {
+  const request = await api(t, { seed: true, tickMs: 0 });
+  const live = await request('/simulation/trace');
+  const comparison = (await request('/simulation/comparison')).comparison;
+  for (const algorithm of ['FCFS', 'SJF', 'RR', 'CFS', 'PRIORITY', 'MLFQ']) {
+    const trace = await request(`/simulation/trace?algorithm=${algorithm}`);
+    assert.equal(trace.algorithm, algorithm);
+    assert.deepEqual(trace.pids, live.pids);
+    /* Ready time in the lanes is the waiting time the comparison reports. */
+    const waited = trace.lanes.reduce((sum, lane) => sum + lane.spans.filter(s => s.state === 'READY').reduce((a, s) => a + s.end - s.start, 0), 0);
+    const expected = comparison.find(c => c.algorithm === algorithm).metrics.waiting;
+    assert.ok(Math.abs(waited / trace.pids.length - expected) < 1e-6, algorithm);
+  }
+  await request('/simulation/trace?algorithm=NOPE', 'GET', undefined, 400);
+  assert.equal((await request('/simulation/trace')).algorithm, live.algorithm);
 });

@@ -13,6 +13,7 @@
     "test": "make test && make engine && node --test tests/api.test.js"
   },
   "dependencies": {
+    "@fontsource/chivo-mono": "^5.3.1",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
     "@theatre/core": "^0.7.2",

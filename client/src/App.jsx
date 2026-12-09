@@ -8,14 +8,17 @@ import Timeline from './pages/Timeline.jsx';
 import Lab from './pages/Lab.jsx';
 import Lifecycle from './pages/Lifecycle.jsx';
 import Multicore from './pages/Multicore.jsx';
+import Landing from './pages/Landing.jsx';
 import { useSimulation } from './hooks/useSimulation.js';
 
 const Performance = lazy(() => import('./pages/Performance.jsx'));
 const MissionControl = lazy(() => import('./pages/MissionControl.jsx'));
-const screens = { dashboard: Dashboard, tree: TreePage, lifecycle: Lifecycle, multicore: Multicore, timeline: Timeline, performance: Performance, lab: Lab, mission: MissionControl };
+const Duel = lazy(() => import('./pages/Duel.jsx'));
+const screens = { dashboard: Dashboard, tree: TreePage, lifecycle: Lifecycle, multicore: Multicore, timeline: Timeline, performance: Performance, duel: Duel, lab: Lab, mission: MissionControl };
+/* An empty hash (or #home) opens the landing page; every workspace page has its own hash. */
 function currentPage() {
   const hash = window.location.hash.slice(1);
-  return pages.some(row => row[0] === hash) ? hash : 'dashboard';
+  return pages.some(row => row[0] === hash) ? hash : 'home';
 }
 
 export default function App() {
@@ -34,6 +37,11 @@ export default function App() {
     window.location.hash = next;
     window.scrollTo(0, 0);
   }
+
+  if (page === 'home') return <MotionConfig reducedMotion="user">
+    {state ? <Landing state={state} setPage={setPage} />
+      : <div className="lp lp-loading"><p className="lp-note" role="status">{error ? 'The engine is unavailable. Start the server and refresh.' : 'Loading the engine…'}</p></div>}
+  </MotionConfig>;
 
   const Screen = screens[page];
   const occupied = new Set(state?.processes.map(p => p.pid));

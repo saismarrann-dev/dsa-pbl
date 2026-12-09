@@ -9,6 +9,7 @@ export function apiRouter(bridge) {
     res.status(status).json(await bridge.request(payload));
   };
   const state = () => bridge.request({ op: 'state' });
+  const algorithms = ['FCFS', 'SJF', 'RR', 'CFS', 'PRIORITY', 'MLFQ'];
 
   router.get('/processes', async (_req, res) => res.json({ processes: (await state()).processes }));
   router.post('/processes', send(req => ({ op: 'add', ...validateProcess(req.body) }), 201));
@@ -32,7 +33,12 @@ export function apiRouter(bridge) {
   });
   router.get('/simulation/statistics', async (_req, res) => res.json({ metrics: (await state()).metrics }));
   router.get('/simulation/comparison', send({ op: 'compare' }));
-  router.get('/simulation/trace', send({ op: 'trace' }));
+  router.get('/simulation/trace', send(req => {
+    const { algorithm } = req.query;
+    if (algorithm === undefined) return { op: 'trace' };
+    if (!algorithms.includes(algorithm)) throw new EngineError('Unknown scheduling algorithm.', 400);
+    return { op: 'trace', algorithm };
+  }));
   router.post('/simulation/predict', send(req => ({ op: 'predict', pid: integer(object(req.body), 'pid', 0, 999999, 0) })));
   router.post('/simulation/multicore', send(req => {
     const body = object(req.body);
@@ -51,7 +57,7 @@ export function apiRouter(bridge) {
   }));
   router.post('/simulation/algorithm', send(req => {
     const body = object(req.body);
-    if (!['FCFS', 'SJF', 'RR', 'CFS', 'PRIORITY', 'MLFQ'].includes(body.algorithm)) {
+    if (!algorithms.includes(body.algorithm)) {
       throw new EngineError('Unknown scheduling algorithm.', 400);
     }
     return { op: 'configure', algorithm: body.algorithm,

@@ -429,10 +429,14 @@ int sim_rank_ready(const Simulation *sim, RankEntry out[MAX_PROCESSES]) {
 }
 
 void sim_replay(Simulation *copy, const Simulation *live, int until) {
+    sim_replay_as(copy, live, live->algorithm, until);
+}
+
+void sim_replay_as(Simulation *copy, const Simulation *live, Algorithm algorithm, int until) {
     sim_init(copy);
     copy->trace = false;
     copy->switch_cost = live->switch_cost;
-    sim_reset(copy, live->algorithm, live->quantum);
+    sim_reset(copy, algorithm, live->quantum);
     for (int i = 0; i < live->total; i++) sim_add(copy, live->processes[i]);
     while (copy->total && copy->status != DONE && copy->time < until) sim_step(copy);
 }

@@ -1,15 +1,50 @@
+#define _GNU_SOURCE /* sched_getcpu on Linux */
 #define _POSIX_C_SOURCE 200809L
 #define _DARWIN_C_SOURCE
 #include "smp.h"
 #include <pthread.h>
 #include <string.h>
+#include <time.h>
 #ifdef _WIN32
 #include <windows.h>
+DWORD WINAPI GetCurrentProcessorNumber(void); /* kernel32, Windows Vista and later */
 #else
 #include <unistd.h>
+#ifdef __linux__
+#include <sched.h>
+#endif
 #endif
 
 const char *const smp_event_names[] = {"PLACE", "DISPATCH", "PREEMPT", "BLOCK", "WAKE", "COMPLETE", "MIGRATE", "STEAL"};
+const char *const smp_span_names[] = {"TURN", "DISPATCH", "EXECUTE", "WAIT", "BOOKKEEP"};
+
+#ifdef _WIN32
+static LARGE_INTEGER clock_frequency; /* set before any thread starts */
+#endif
+
+static long long now_ns(void) {
+#ifdef _WIN32
+    LARGE_INTEGER counter;
+    QueryPerformanceCounter(&counter);
+    return (long long)(counter.QuadPart / clock_frequency.QuadPart * 1000000000LL +
+                       counter.QuadPart % clock_frequency.QuadPart * 1000000000LL / clock_frequency.QuadPart);
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+#endif
+}
+
+/* The hardware CPU this thread is running on right now. */
+static int current_cpu(void) {
+#if defined(_WIN32)
+    return (int)GetCurrentProcessorNumber();
+#elif defined(__linux__)
+    return sched_getcpu();
+#else
+    return -1;
+#endif
+}
 
 /* Each simulated core runs on its own POSIX thread, and the threads advance
    through every time unit in lockstep. Per unit, each core thread:
@@ -53,18 +88,30 @@ struct Machine {
     pthread_cond_t turn_changed;
     int turn;
     bool ordered;  /* dispatch takes turns in core order (stealing on, cores on threads) */
+    bool tracing;  /* cores are on threads: record what each thread does in wall-clock time */
+    long long epoch;
     int start;     /* start gate: 0 wait, 1 run, -1 give up */
     Pending pending[MAX_CORES][2]; /* at most a steal and a dispatch, or one end-of-unit event */
     int pending_count[MAX_CORES];
     Core cores[MAX_CORES];
 };
 
+/* Called by a core's own thread: records into that core's own row of spans. */
+static void span(Machine *m, int core, SmpSpanKind kind, int unit, long long start, long long end) {
+    SmpRun *run = m->run;
+    if (!m->tracing || run->span_count[core] == SMP_MAX_SPANS) return;
+    run->spans[core][run->span_count[core]++] = (SmpSpan){kind, unit, current_cpu(), start - m->epoch, end - m->epoch};
+}
+
 /* The last thread to arrive runs step while the others wait, then opens the barrier. */
-static void barrier_wait(Machine *m, Step step) {
+static void barrier_wait(Machine *m, Step step, int core, int unit) {
     Barrier *barrier = &m->barrier;
+    long long arrived = now_ns();
+    bool last = false;
     pthread_mutex_lock(&barrier->lock);
     unsigned generation = barrier->generation;
     if (++barrier->waiting == barrier->parties) {
+        last = true;
         if (!step(m)) m->stop = true;
         barrier->waiting = 0;
         barrier->generation++;
@@ -73,6 +120,7 @@ static void barrier_wait(Machine *m, Step step) {
         while (generation == barrier->generation) pthread_cond_wait(&barrier->opened, &barrier->lock);
     }
     pthread_mutex_unlock(&barrier->lock);
+    span(m, core, last ? SPAN_BOOKKEEP : SPAN_WAIT, unit, arrived, now_ns());
 }
 
 static void push(SmpQueue *queue, int task) {
@@ -213,14 +261,23 @@ static void dispatch_core(Machine *m, int core) {
 }
 
 static void core_dispatch(Machine *m, int core) {
+    int unit = m->run->time;
+    long long start = now_ns();
+    if (!m->ordered) {
+        dispatch_core(m, core);
+        span(m, core, SPAN_DISPATCH, unit, start, now_ns());
+        return;
+    }
     /* Stealing reads and changes other cores' queues: take turns in core order. */
-    if (!m->ordered) { dispatch_core(m, core); return; }
     pthread_mutex_lock(&m->turn_lock);
     while (m->turn != core) pthread_cond_wait(&m->turn_changed, &m->turn_lock);
+    long long turn = now_ns();
     dispatch_core(m, core);
     m->turn++;
     pthread_cond_broadcast(&m->turn_changed);
     pthread_mutex_unlock(&m->turn_lock);
+    span(m, core, SPAN_TURN, unit, start, turn);
+    span(m, core, SPAN_DISPATCH, unit, turn, now_ns());
 }
 
 /* EXECUTE phase body for one core: touches only this core's own state. */
@@ -306,11 +363,17 @@ static void *core_thread(void *arg) {
     bool go = m->start > 0;
     pthread_mutex_unlock(&m->barrier.lock);
     while (go) {
+        int unit = m->run->time;
         core_dispatch(m, self->core);
-        barrier_wait(m, after_dispatch);
+        barrier_wait(m, after_dispatch, self->core, unit);
         if (m->stop) break;
-        if (m->execute) core_execute(m, self->core);
-        barrier_wait(m, after_execute);
+        unit = m->run->time; /* the bookkeeping may have skipped idle time */
+        if (m->execute) {
+            long long start = now_ns();
+            core_execute(m, self->core);
+            span(m, self->core, SPAN_EXECUTE, unit, start, now_ns());
+        }
+        barrier_wait(m, after_execute, self->core, unit);
         if (m->stop) break;
     }
     return NULL;
@@ -336,8 +399,11 @@ static int run_threads(Machine *m) {
         m->ordered = false;
         return 0;
     }
+    m->tracing = true;
+    m->epoch = now_ns();
     open_gate(m, 1);
     for (int core = 0; core < cores; core++) pthread_join(m->cores[core].thread, NULL);
+    m->run->wall_ns = now_ns() - m->epoch;
     return cores;
 }
 
@@ -365,6 +431,9 @@ void smp_run(SmpRun *run, const Process *processes, int count, int cores, int qu
             .io_time = p->io_time, .remaining = p->burst, .state = NEW, .first_run = -1, .completion = -1
         };
     }
+#ifdef _WIN32
+    QueryPerformanceFrequency(&clock_frequency);
+#endif
     Machine *m = &(Machine){.run = run};
     pthread_mutex_init(&m->barrier.lock, NULL);
     pthread_cond_init(&m->barrier.opened, NULL);

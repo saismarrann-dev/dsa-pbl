@@ -8,6 +8,7 @@ export const pages = [
   ['timeline', 'CPU Timeline', 'timeline'],
   ['multicore', 'Multi-core', 'cores'],
   ['performance', 'Performance', 'chart'],
+  ['duel', 'Scheduler Duel', 'duel'],
   ['lab', 'Data Structure Lab', 'layers'],
   ['mission', 'Mission Control', 'chip']
 ];
@@ -24,7 +25,7 @@ export default function Layout({ page, setPage, state, children }) {
 
   return <div className={`shell${collapsed ? ' collapsed' : ''}`}>
     <aside className="sidebar">
-      <button type="button" className="brand" title="KernelX Pro overview" onClick={() => setPage('dashboard')}>
+      <button type="button" className="brand" title="KernelX Pro home" onClick={() => setPage('home')}>
         <span className="brand-icon"><Icon name="chip" size={22} /></span>
         <span>KernelX <b>Pro</b></span>
       </button>
