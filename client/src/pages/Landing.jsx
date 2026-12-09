@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutGroup, motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
+import { LayoutGroup, motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { request } from '../services/api.js';
 import { colorFor, workloadKey } from '../lib/trace.js';
 import Icon from '../components/Icon.jsx';
@@ -41,6 +41,41 @@ function useEngine(path, body, key) {
   return result?.key === key ? result : null;
 }
 
+function useMedia(query) {
+  const [match, setMatch] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const update = () => setMatch(list.matches);
+    update();
+    list.addEventListener('change', update);
+    return () => list.removeEventListener('change', update);
+  }, [query]);
+  return match;
+}
+
+/* ---------- Scroll-driven 3D ---------- */
+
+/* Flies its content in from `from` (x, y, z, rotateX, rotateY, rotate, scale, opacity) to rest as it scrolls
+   through `offset`. Inside a .lp-3d parent the rotations read as depth. Reduced motion renders it at rest. */
+function Fly({ as = 'div', from = {}, offset = ['start 0.98', 'start 0.6'], still, style, children, ...props }) {
+  const ref = useRef(null);
+  const { scrollYProgress: p } = useScroll({ target: ref, offset });
+  const range = [0, 1];
+  const x = useTransform(p, range, [from.x ?? 0, 0]);
+  const y = useTransform(p, range, [from.y ?? 0, 0]);
+  const z = useTransform(p, range, [from.z ?? 0, 0]);
+  const rotateX = useTransform(p, range, [from.rotateX ?? 0, 0]);
+  const rotateY = useTransform(p, range, [from.rotateY ?? 0, 0]);
+  const rotate = useTransform(p, range, [from.rotate ?? 0, 0]);
+  const scale = useTransform(p, range, [from.scale ?? 1, 1]);
+  const opacity = useTransform(p, range, [from.opacity ?? 0, 1]);
+  const Tag = motion[as];
+  return <Tag ref={ref} {...props} style={still ? style : { ...style, x, y, z, rotateX, rotateY, rotate, scale, opacity }}>{children}</Tag>;
+}
+
+/* Offsets for the i-th of several items, so they arrive one after another. */
+const staggered = (i, step = 0.05, start = 0.98, end = 0.62) => [`start ${start - i * step}`, `start ${end - i * step}`];
+
 /* ---------- Hero ---------- */
 
 function Bubble({ children, tone = 'blue', className = '' }) {
@@ -49,19 +84,53 @@ function Bubble({ children, tone = 'blue', className = '' }) {
 
 const fan = ['dashboard', 'timeline', 'lifecycle', 'duel', 'multicore', 'mission', 'tree'];
 
-function PosterFan({ still }) {
+/* One poster: the slot carries the scroll burst, the image carries the entrance and hover. */
+function FanCard({ name, i, o, progress, still }) {
+  const x = useTransform(progress, [0, 1], [0, o * 150]);
+  const y = useTransform(progress, [0, 1], [0, -300 - Math.abs(o) * 90]);
+  const z = useTransform(progress, [0, 1], [0, 260 - Math.abs(o) * 120]);
+  const rotateX = useTransform(progress, [0, 1], [0, 48]);
+  const rotateY = useTransform(progress, [0, 1], [0, o * -22]);
+  const opacity = useTransform(progress, [0, 0.75, 1], [1, 1, 0]);
+  return <motion.div className="lp-fan-slot" style={still ? { zIndex: i, '--o': o } : { zIndex: i, '--o': o, x, y, z, rotateX, rotateY, opacity }}>
+    <motion.img src={poster(name)} alt="" className="lp-fan-card" draggable="false"
+      initial={still ? false : { y: 40, rotate: 0, opacity: 0, scale: 0.9 }}
+      animate={{ y: Math.abs(o) * 10, rotate: o * 5, opacity: 1, scale: 1 }}
+      whileHover={{ y: Math.abs(o) * 10 - 26, scale: 1.04 }}
+      transition={{ type: 'spring', stiffness: 120, damping: 18, delay: still ? 0 : 0.25 + Math.abs(o) * 0.06 }} />
+  </motion.div>;
+}
+
+function PosterFan({ progress, still }) {
   const mid = (fan.length - 1) / 2;
   return <div className="lp-fan" aria-hidden="true">
-    {fan.map((name, i) => {
-      const o = i - mid;
-      return <motion.img key={name} src={poster(name)} alt="" className="lp-fan-card" draggable="false"
-        style={{ zIndex: i, '--o': o }}
-        initial={still ? false : { y: 40, rotate: 0, opacity: 0, scale: 0.9 }}
-        animate={{ y: Math.abs(o) * 10, rotate: o * 5, opacity: 1, scale: 1 }}
-        whileHover={{ y: Math.abs(o) * 10 - 26, scale: 1.04 }}
-        transition={{ type: 'spring', stiffness: 120, damping: 18, delay: still ? 0 : 0.25 + Math.abs(o) * 0.06 }} />;
-    })}
+    {fan.map((name, i) => <FanCard key={name} name={name} i={i} o={i - mid} progress={progress} still={still} />)}
   </div>;
+}
+
+function Hero({ open, watch, still }) {
+  const ref = useRef(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
+  const titleY = useTransform(scrollYProgress, [0, 1], [0, -120]);
+  const titleScale = useTransform(scrollYProgress, [0, 1], [1, 0.86]);
+  const titleOpacity = useTransform(scrollYProgress, [0, 0.8], [1, 0]);
+  const restY = useTransform(scrollYProgress, [0, 1], [0, 80]);
+  const restOpacity = useTransform(scrollYProgress, [0, 0.5], [1, 0]);
+  return <section className="lp-hero lp-3d" ref={ref} aria-labelledby="lp-title">
+    <motion.h1 id="lp-title" style={still ? undefined : { y: titleY, scale: titleScale, opacity: titleOpacity }}>
+      A place to watch your <span>scheduler think.</span>
+    </motion.h1>
+    <Bubble tone="blue" className="lp-hero-b1">@P104</Bubble>
+    <Bubble tone="green" className="lp-hero-b2">@cfs</Bubble>
+    <PosterFan progress={scrollYProgress} still={still} />
+    <motion.div className="lp-hero-rest" style={still ? undefined : { y: restY, opacity: restOpacity }}>
+      <p className="lp-hero-sub">Six scheduling policies run in a C engine. Every decision is drawn as it happens.</p>
+      <div className="lp-hero-ctas">
+        <a className="lp-pill lp-pill-dark" href="#dashboard" onClick={open('dashboard')}>Open the dashboard</a>
+        <a className="lp-pill lp-pill-light" href="#lp-engine" onClick={watch}>Watch it live</a>
+      </div>
+    </motion.div>
+  </section>;
 }
 
 /* ---------- Live engine (playback of the multicore run) ---------- */
@@ -134,7 +203,42 @@ const Flow = memo(function Flow({ run, processes, tick, part }) {
   </div>;
 });
 
-function Machine({ state, still }) {
+/* The story beside the stage: four moments of the run, lit one at a time as the clock passes them. */
+function storyOf(run) {
+  const end = run.metrics.makespan;
+  const steal = run.events.find(e => e.from >= 0 && e.from !== e.to);
+  const steps = [
+    { t: 0, title: 'Processes land on cores', text: `Each of the ${run.cores} ${run.cores === 1 ? 'core takes' : 'cores takes'} a process from its own run queue.` },
+    { t: Math.max(1, Math.round(end * 0.2)), title: 'Every core is a real thread', text: `${run.threads} ${run.threads === 1 ? 'pthread steps' : 'pthreads step'} the clock together, one time unit at a time.` },
+    steal
+      ? { t: steal.t, title: 'An idle core steals work', text: `At t = ${steal.t}, core ${steal.to} takes P${steal.pid} from core ${steal.from}. Watch for the lime arc.` }
+      : { t: Math.round(end * 0.5), title: 'Queues stay balanced', text: 'The balancer moves waiting work so no core sits idle for long.' },
+    { t: end, title: 'The schedule finishes', text: `Done at t = ${end}, ${run.speedup.toFixed(2)}× faster than one core.` }
+  ];
+  return steps.sort((a, b) => a.t - b.t);
+}
+
+function Lane({ core, segments, t, end, processes, enter, fly }) {
+  const x = useTransform(enter, [0.1 + core * 0.06, 0.45 + core * 0.06], [-140, 0]);
+  const z = useTransform(enter, [0.1 + core * 0.06, 0.45 + core * 0.06], [180, 0]);
+  const opacity = useTransform(enter, [0.1 + core * 0.06, 0.4 + core * 0.06], [0, 1]);
+  return <motion.div className="lp-lane" style={fly ? { x, z, opacity } : undefined}>
+    <div className="lp-track">
+      {segments.map((s, i) => {
+        const shown = Math.min(Math.max(t - s.start, 0), s.end - s.start);
+        if (shown <= 0) return null;
+        const live = t >= s.start && t < s.end;
+        return <span key={i} className={`lp-seg${live ? ' lp-seg-live' : ''}`}
+          style={{ left: `${s.start / end * 100}%`, width: `${shown / end * 100}%`, '--c': colorFor(processes, s.pid) }}>
+          {(s.end - s.start) / end > 0.07 && shown / (s.end - s.start) > 0.6 ? s.pid : ''}</span>;
+      })}
+    </div>
+  </motion.div>;
+}
+
+/* The pinned "Watch it live" stage. `drive` (0–1) is the scroll through the pinned part; while it moves,
+   it owns the clock. `enter` (0–1) is the scroll while the stage arrives, for the 3D entrance. */
+function Machine({ state, still, drive, enter, heading, pinned }) {
   const [cores, setCores] = useState(4);
   const key = JSON.stringify([workloadKey(state), cores]);
   const result = useEngine('/simulation/multicore', { cores, balance: 4, steal: true }, key);
@@ -144,101 +248,157 @@ function Machine({ state, still }) {
   const end = Math.max(1, run?.metrics.makespan ?? 1);
   const { t, playing, setPlaying, seek } = usePlayback(run ? end : 0, key, still);
   const moves = useMemo(() => run?.events.filter(e => e.from >= 0 && e.from !== e.to) ?? [], [run]);
+  const story = useMemo(() => run ? storyOf(run) : [], [run]);
+  const [driven, setDriven] = useState(false);
 
-  if (result?.error && !run) return <p className="lp-machine-note" role="alert">{result.error}</p>;
-  if (!run) return <p className="lp-machine-note" role="status">Asking the C engine to schedule {cores} cores…</p>;
+  useMotionValueEvent(drive, 'change', value => {
+    if (!run || still) return;
+    if (value > 0 && value < 1) {
+      if (playing) setPlaying(false);
+      if (!driven) setDriven(true);
+      seek(Math.min(1, value / 0.92) * end);
+    }
+  });
 
-  return <>
-    <div className="lp-machine-top">
-      <div className="lp-clock" aria-hidden="true">
-        <span className="lp-clock-t">t = {t.toFixed(1).padStart(4, '0')}</span>
-        <span className="lp-clock-of">of {run.metrics.makespan} time units</span>
-      </div>
-      <div className="lp-cores" role="group" aria-label="Number of cores">
-        {[1, 2, 3, 4].map(n => <button type="button" key={n} aria-pressed={cores === n} onClick={() => setCores(n)}>{n}</button>)}
-        <span>{cores === 1 ? 'core' : 'cores'}</span>
-      </div>
-    </div>
+  const cardRotate = useTransform(enter, [0, 0.7], [58, 0]);
+  const cardScale = useTransform(enter, [0, 0.7], [0.78, 1]);
+  const cardY = useTransform(enter, [0, 0.7], [160, 0]);
+  const cardOpacity = useTransform(enter, [0, 0.35], [0, 1]);
+  const bucketY = useTransform(enter, [0.45, 0.9], [90, 0]);
+  const bucketOpacity = useTransform(enter, [0.45, 0.85], [0, 1]);
+  const live = enter && !still;
+  const activeStep = story.reduce((found, step, i) => (t >= step.t ? i : found), 0);
 
-    <LayoutGroup>
-      <div className="lp-board">
-        <Flow run={run} processes={state.processes} tick={Math.floor(t)} part="now" />
-        <div>
-          <div className="lp-lanes" role="img" style={{ '--lp-end': end }}
-            aria-label={`${run.cores} cores finish the workload in ${run.metrics.makespan} time units, ${run.speedup.toFixed(2)} times faster than one core.`}>
-            {run.timelines.map((segments, core) => <div className="lp-lane" key={core}>
-              <div className="lp-track">
-                {segments.map((s, i) => {
-                  const shown = Math.min(Math.max(t - s.start, 0), s.end - s.start);
-                  if (shown <= 0) return null;
-                  const live = t >= s.start && t < s.end;
-                  return <span key={i} className={`lp-seg${live ? ' lp-seg-live' : ''}`}
-                    style={{ left: `${s.start / end * 100}%`, width: `${shown / end * 100}%`, '--c': colorFor(state.processes, s.pid) }}>
-                    {(s.end - s.start) / end > 0.07 && shown / (s.end - s.start) > 0.6 ? s.pid : ''}</span>;
-                })}
-              </div>
-            </div>)}
-            <svg className="lp-moves" viewBox={`0 0 100 ${run.cores}`} preserveAspectRatio="none" aria-hidden="true">
-              {moves.filter(e => e.t <= t).map((e, i) => {
-                const x = e.t / end * 100, y1 = e.from + 0.5, y2 = e.to + 0.5;
-                return <path key={i} className="lp-move" vectorEffect="non-scaling-stroke" d={`M${x} ${y1} C${x + 2.4} ${y1}, ${x + 2.4} ${y2}, ${x} ${y2}`} />;
-              })}
-            </svg>
-            <i className="lp-playhead" style={{ left: `${t / end * 100}%` }} aria-hidden="true" />
-          </div>
-          <div className="lp-scrub">
-            <button type="button" className="lp-play" onClick={() => setPlaying(p => !p)} aria-label={playing ? 'Pause the schedule' : 'Play the schedule'}>
-              <Icon name={playing ? 'pause' : 'play'} size={16} />
-            </button>
-            <input type="range" min="0" max={end} step="0.1" value={t} aria-label="Scrub through time"
-              onChange={event => { setPlaying(false); seek(+event.target.value); }} />
-          </div>
+  const card = !run
+    ? <p className="lp-machine-note" role={result?.error ? 'alert' : 'status'}>{result?.error ?? `Asking the C engine to schedule ${cores} cores…`}</p>
+    : <>
+      <div className="lp-machine-top">
+        <div className="lp-clock" aria-hidden="true">
+          <span className="lp-clock-t">t = {t.toFixed(1).padStart(4, '0')}</span>
+          <span className="lp-clock-of">of {run.metrics.makespan} time units</span>
+        </div>
+        <div className="lp-cores" role="group" aria-label="Number of cores">
+          {[1, 2, 3, 4].map(n => <button type="button" key={n} aria-pressed={cores === n} onClick={() => setCores(n)}>{n}</button>)}
+          <span>{cores === 1 ? 'core' : 'cores'}</span>
         </div>
       </div>
-      <Flow run={run} processes={state.processes} tick={Math.floor(t)} part="buckets" />
-    </LayoutGroup>
+      <LayoutGroup>
+        <div className="lp-board">
+          <Flow run={run} processes={state.processes} tick={Math.floor(t)} part="now" />
+          <div className="lp-3d-flat">
+            <div className="lp-lanes" role="img" style={{ '--lp-end': end }}
+              aria-label={`${run.cores} cores finish the workload in ${run.metrics.makespan} time units, ${run.speedup.toFixed(2)} times faster than one core.`}>
+              {run.timelines.map((segments, core) => <Lane key={core} core={core} segments={segments} t={t} end={end}
+                processes={state.processes} enter={enter} fly={live} />)}
+              <svg className="lp-moves" viewBox={`0 0 100 ${run.cores}`} preserveAspectRatio="none" aria-hidden="true">
+                {moves.filter(e => e.t <= t).map((e, i) => {
+                  const x = e.t / end * 100, y1 = e.from + 0.5, y2 = e.to + 0.5;
+                  return <path key={i} className="lp-move" vectorEffect="non-scaling-stroke" d={`M${x} ${y1} C${x + 2.4} ${y1}, ${x + 2.4} ${y2}, ${x} ${y2}`} />;
+                })}
+              </svg>
+              <i className="lp-playhead" style={{ left: `${t / end * 100}%` }} aria-hidden="true" />
+            </div>
+            <div className="lp-scrub">
+              <button type="button" className="lp-play" onClick={() => setPlaying(p => !p)} aria-label={playing ? 'Pause the schedule' : 'Play the schedule'}>
+                <Icon name={playing ? 'pause' : 'play'} size={16} />
+              </button>
+              <input type="range" min="0" max={end} step="0.1" value={t} aria-label="Scrub through time"
+                onChange={event => { setPlaying(false); seek(+event.target.value); }} />
+            </div>
+          </div>
+        </div>
+        <motion.div style={live ? { y: bucketY, opacity: bucketOpacity } : undefined}>
+          <Flow run={run} processes={state.processes} tick={Math.floor(t)} part="buckets" />
+        </motion.div>
+      </LayoutGroup>
+      <dl className="lp-stats">
+        <div><dt>Speedup over one core</dt><dd>{run.speedup.toFixed(2)}×</dd></div>
+        <div><dt>Processes stolen</dt><dd>{run.metrics.steals}</dd></div>
+        <div><dt>Engine threads</dt><dd>{run.threads} of {run.hostCpus} CPUs</dd></div>
+      </dl>
+    </>;
 
-    <dl className="lp-stats">
-      <div><dt>Speedup over one core</dt><dd>{run.speedup.toFixed(2)}×</dd></div>
-      <div><dt>Processes stolen</dt><dd>{run.metrics.steals}</dd></div>
-      <div><dt>Engine threads</dt><dd>{run.threads} of {run.hostCpus} CPUs</dd></div>
-    </dl>
-  </>;
+  return <div className="lp-stage-grid">
+    <aside className="lp-story">
+      {heading}
+      <ol className="lp-steps">
+        {story.map((step, i) => <li key={step.title} className={i === activeStep ? 'is-on' : i < activeStep ? 'is-past' : ''}>
+          <button type="button" onClick={() => { setPlaying(false); seek(step.t); }}>
+            <span className="lp-step-t">t = {step.t}</span>
+            <strong>{step.title}</strong>
+            <span className="lp-step-text">{step.text}</span>
+          </button>
+        </li>)}
+      </ol>
+      {run && pinned && <p className="lp-story-hint">{driven ? 'Your scroll is the clock. Press play to let it run.' : 'Scroll to drive the clock.'}</p>}
+    </aside>
+    <div className="lp-3d lp-stage-view">
+      <motion.div className="lp-machine" style={live ? { rotateX: cardRotate, scale: cardScale, y: cardY, opacity: cardOpacity } : undefined}>
+        {card}
+      </motion.div>
+    </div>
+  </div>;
+}
+
+function LiveStage({ state, still, empty }) {
+  const pinned = useMedia('(min-width: 1021px) and (min-height: 700px)') && !still;
+  const ref = useRef(null);
+  const { scrollYProgress: whole } = useScroll({ target: ref, offset: ['start end', 'end end'] });
+  // The stage is 3 screens tall: the first screen of scroll brings it in, the other two drive the clock.
+  const enter = useTransform(whole, [0, pinned ? 1 / 3 : 0.5], [0, 1], { clamp: true });
+  const drive = useTransform(whole, pinned ? [0.36, 0.98] : [2, 3], [0, 1], { clamp: true });
+  const heading = <div className="lp-story-head">
+    <p className="lp-eyebrow">Watch it live</p>
+    <h2 id="lp-engine-title">Gateway to <span>the C engine.</span></h2>
+  </div>;
+  return <section className={`lp-live${pinned ? ' is-pinned' : ''}`} id="lp-engine" ref={ref} aria-labelledby="lp-engine-title">
+    <div className="lp-live-sticky">
+      <Bubble tone="dark" className="lp-live-bubble">@core2</Bubble>
+      <div className="lp-wrap">
+        {empty
+          ? <div className="lp-stage-grid"><aside className="lp-story">{heading}</aside>
+            <div className="lp-machine"><p className="lp-machine-note">The workload is empty. Open the dashboard and load a preset to see it scheduled here.</p></div></div>
+          : <Machine state={state} still={still} drive={drive} enter={enter} heading={heading} pinned={pinned} />}
+      </div>
+    </div>
+  </section>;
 }
 
 /* ---------- Scroll-revealed statement ---------- */
 
 function Word({ children, progress, range }) {
   const opacity = useTransform(progress, range, [0.14, 1]);
-  return <motion.span style={{ opacity }}>{children} </motion.span>;
+  const y = useTransform(progress, range, [18, 0]);
+  const rotateX = useTransform(progress, range, [60, 0]);
+  return <motion.span className="lp-word" style={{ opacity, y, rotateX }}>{children}</motion.span>;
 }
 
 const statement = ['Whether', 'you’re', { img: 3 }, 'learning', 'how', 'a', 'kernel', 'picks', 'the', 'next', 'process', '/', 'or', 'teaching', 'it,', { img: 8 },
   'KernelX', 'turns', 'every', 'scheduling', 'decision', { img: 14 }, 'into', 'something', 'you', 'can', 'watch.'];
 
-function Statement() {
+function Statement({ still }) {
   const ref = useRef(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start 0.85', 'end 0.45'] });
   const n = statement.length;
-  return <section className="lp-statement" ref={ref}>
+  return <section className="lp-statement lp-3d" ref={ref}>
     <Bubble tone="dark" className="lp-statement-b1">@student</Bubble>
     <Bubble tone="blue" className="lp-statement-b2">@professor</Bubble>
     <p>{statement.map((part, i) => {
       const range = [i / n, Math.min(1, (i + 1.5) / n)];
-      return <Word key={i} progress={scrollYProgress} range={range}>
-        {typeof part === 'string' ? part : <img className="lp-inline-tile" src={tile(part.img)} alt="" />}
-      </Word>;
+      const content = typeof part === 'string' ? part : <img className="lp-inline-tile" src={tile(part.img)} alt="" />;
+      return still ? <span key={i}>{content} </span> : <Word key={i} progress={scrollYProgress} range={range}>{content}</Word>;
     })}</p>
   </section>;
 }
 
 /* ---------- Deck of views ---------- */
 
-function Deck({ open }) {
+function Deck({ open, still }) {
   const [active, setActive] = useState(6);
+  const narrow = useMedia('(max-width: 1020px)');
   const [page, title, text] = tour[active];
-  return <section className="lp-wrap lp-deck" aria-labelledby="lp-deck-title">
-    <div className="lp-deck-card">
+  return <section className="lp-wrap lp-deck lp-3d" aria-labelledby="lp-deck-title">
+    <Fly className="lp-deck-card" still={still} from={{ x: -120, rotateY: 35, opacity: 0, scale: 0.9 }}>
       <span className="lp-small-icon"><Icon name="layers" size={16} /></span>
       <h2 id="lp-deck-title">Nine ways to <span>look inside</span></h2>
       <div className="lp-deck-detail" aria-live="polite">
@@ -247,12 +407,14 @@ function Deck({ open }) {
         <span>{text}</span>
       </div>
       <a className="lp-pill lp-pill-dark" href={`#${page}`} onClick={open(page)}>Open {title}</a>
-    </div>
+    </Fly>
     <ul className="lp-deck-cards">
       {tour.map(([p, t], i) => <li key={p} style={{ '--i': i }} className={i === active ? 'is-active' : ''}>
-        <a href={`#${p}`} onClick={open(p)} onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} aria-label={t}>
+        <Fly as="a" href={`#${p}`} onClick={open(p)} onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} aria-label={t}
+          still={still || narrow} offset={staggered(i, 0.035, 1, 0.7)}
+          from={{ x: 260, y: 220, z: -300, rotateY: -50, rotate: 14, opacity: 0 }}>
           <img src={poster(p)} alt="" draggable="false" />
-        </a>
+        </Fly>
       </li>)}
     </ul>
   </section>;
@@ -260,37 +422,38 @@ function Deck({ open }) {
 
 /* ---------- Policies, laid out like a price table ---------- */
 
-function Policies({ state }) {
+function Policies({ state, still }) {
   const result = useEngine('/simulation/comparison', undefined, workloadKey(state));
   const runs = result?.data?.comparison;
   const sorted = runs ? [...runs].sort((a, b) => a.metrics.waiting - b.metrics.waiting) : [];
   const best = sorted[0], worst = sorted.at(-1);
   const end = runs ? Math.max(...runs.map(r => r.time), 1) : 1;
 
-  return <section className="lp-wrap lp-policies" aria-labelledby="lp-policies-title">
-    <div className="lp-policies-text">
+  return <section className="lp-wrap lp-policies lp-3d" aria-labelledby="lp-policies-title">
+    <Fly className="lp-policies-text" still={still} from={{ y: 60, rotateX: 40, opacity: 0 }}>
       <span className="lp-small-icon"><Icon name="chart" size={16} /></span>
       <h2 id="lp-policies-title">Six schedules</h2>
       <p>{best && worst && best.metrics.waiting !== worst.metrics.waiting
         ? `Same jobs, six policies. ${policyNames[best.algorithm]} keeps processes waiting ${best.metrics.waiting > 0 ? `${(worst.metrics.waiting / best.metrics.waiting).toFixed(1)}× less` : 'far less'} than ${policyNames[worst.algorithm].toLowerCase()}.`
         : 'Same jobs, six policies. The number is the average time a process spent waiting; lower is better.'}</p>
-    </div>
+    </Fly>
     {result?.error ? <p role="alert">{result.error}</p>
       : !runs ? <p role="status">Running six policies…</p>
       : <ol className="lp-plans">
-        {runs.map(r => {
+        {runs.map((r, i) => {
           const isBest = r === best;
           const [whole, frac] = r.metrics.waiting.toFixed(1).split('.');
-          return <li key={r.algorithm} className={isBest ? 'is-best' : ''}>
+          return <Fly as="li" key={r.algorithm} className={isBest ? 'is-best' : ''} still={still}
+            offset={staggered(i, 0.04, 1, 0.66)} from={{ rotateY: -80, rotateX: 20, y: 80, z: -200, opacity: 0 }}>
             <span className="lp-plan-name">{policyNames[r.algorithm] ?? r.algorithm}</span>
             {isBest && <span className="lp-plan-tag">Best</span>}
             <span className="lp-plan-num"><b>{whole}</b><small>.{frac}</small></span>
             <span className="lp-plan-bar" aria-hidden="true">
-              {r.timeline.filter(s => s.pid > 0).map((s, i) => <i key={i}
+              {r.timeline.filter(s => s.pid > 0).map((s, j) => <i key={j}
                 style={{ left: `${s.start / end * 100}%`, width: `${(s.end - s.start) / end * 100}%`, background: colorFor(state.processes, s.pid) }} />)}
             </span>
             <span className="lp-plan-foot">Average wait. All done at t = {r.time}.</span>
-          </li>;
+          </Fly>;
         })}
       </ol>}
   </section>;
@@ -303,29 +466,44 @@ const cloud = [
   [2, 74, 11], [11, 83, 12], [20, 71, 13], [29, 84, 14], [38, 75, 15], [56, 82, 16], [65, 72, 17], [74, 84, 18], [84, 74, 19], [94, 82, 20]
 ];
 
-function Cloud({ state }) {
-  return <section className="lp-cloud" aria-labelledby="lp-cloud-title">
-    {cloud.map(([x, y, i]) => <img key={i} className="lp-cloud-tile" src={tile(i)} alt="" aria-hidden="true"
-      style={{ left: `${x}%`, top: `${y}%`, '--d': `${(i % 5) * -1.3}s`, '--s': `${5 + (i % 4)}s` }} />)}
-    <div className="lp-cloud-text">
+/* A tile starts packed at the centre, deep in the screen, and flies out to its place as the cloud scrolls in. */
+function CloudTile({ x, y, i, progress, still }) {
+  const dx = useTransform(progress, [0, 1], [(50 - x) * 12, 0]);
+  const dy = useTransform(progress, [0, 1], [(45 - y) * 6, 0]);
+  const z = useTransform(progress, [0, 1], [-600, 0]);
+  const rotate = useTransform(progress, [0, 1], [i % 2 ? -40 : 40, 0]);
+  const opacity = useTransform(progress, [0, 0.3], [0, 1]);
+  return <motion.div className="lp-cloud-slot" style={{ left: `${x}%`, top: `${y}%`, ...(still ? {} : { x: dx, y: dy, z, rotate, opacity }) }}>
+    <img className="lp-cloud-tile" src={tile(i)} alt="" style={{ '--d': `${(i % 5) * -1.3}s`, '--s': `${5 + (i % 4)}s` }} />
+  </motion.div>;
+}
+
+function Cloud({ state, still }) {
+  const ref = useRef(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start 0.95', 'center 0.55'] });
+  const textScale = useTransform(scrollYProgress, [0, 1], [0.7, 1]);
+  const textOpacity = useTransform(scrollYProgress, [0.3, 1], [0, 1]);
+  return <section className="lp-cloud lp-3d" ref={ref} aria-labelledby="lp-cloud-title">
+    {cloud.map(([x, y, i]) => <CloudTile key={i} x={x} y={y} i={i} progress={scrollYProgress} still={still} />)}
+    <motion.div className="lp-cloud-text" style={still ? undefined : { scale: textScale, opacity: textOpacity }}>
       <span className="lp-small-icon"><Icon name="cycle" size={16} /></span>
       <h2 id="lp-cloud-title">Every process gets its turn</h2>
       <p>{state.total ? `${state.total} processes, six policies, up to four cores.` : 'Six policies, up to four cores.'} The engine keeps them all moving.</p>
-    </div>
+    </motion.div>
   </section>;
 }
 
 /* ---------- Marquee ---------- */
 
-function Marquee() {
+function Marquee({ still }) {
   const items = ['Round Robin', 'Fair share', 'Shortest job first', 'Priority with aging', 'Multilevel feedback', 'First come, first served'];
   const row = copy => items.map((text, i) => <span key={`${copy}${i}`} className="lp-marquee-item">{text}
     <img src={tile(i * 4 + 1)} alt="" /><img src={tile(i * 4 + 2)} alt="" /></span>);
-  return <section className="lp-wrap" aria-label="Scheduling policies">
-    <div className="lp-marquee">
+  return <section className="lp-wrap lp-3d" aria-label="Scheduling policies">
+    <Fly className="lp-marquee" still={still} offset={['start 1', 'start 0.6']} from={{ rotateX: 70, rotate: -6, y: 120, scale: 0.85, opacity: 0 }}>
       <div className="lp-marquee-track" aria-hidden="true">{row('a')}{row('b')}</div>
       <span className="lp-visually-hidden">{items.join(', ')}</span>
-    </div>
+    </Fly>
   </section>;
 }
 
@@ -356,58 +534,42 @@ export default function Landing({ state, setPage }) {
       </header>
 
       <main>
-        <section className="lp-hero" aria-labelledby="lp-title">
-          <h1 id="lp-title">A place to watch your <span>scheduler think.</span></h1>
-          <Bubble tone="blue" className="lp-hero-b1">@P104</Bubble>
-          <Bubble tone="green" className="lp-hero-b2">@cfs</Bubble>
-          <PosterFan still={still} />
-          <p className="lp-hero-sub">Six scheduling policies run in a C engine. Every decision is drawn as it happens.</p>
-          <div className="lp-hero-ctas">
-            <a className="lp-pill lp-pill-dark" href="#dashboard" onClick={open('dashboard')}>Open the dashboard</a>
-            <a className="lp-pill lp-pill-light" href="#lp-engine" onClick={watch}>Watch it live</a>
-          </div>
-        </section>
+        <Hero open={open} watch={watch} still={still} />
+        <LiveStage state={state} still={still} empty={empty} />
 
-        <section className="lp-wrap lp-engine" id="lp-engine" aria-labelledby="lp-engine-title">
-          <div className="lp-engine-head">
-            <div>
-              <p className="lp-eyebrow">Live from the engine</p>
-              <h2 id="lp-engine-title">Gateway to <span>the C engine.</span></h2>
-            </div>
-            <Bubble tone="dark">@core2</Bubble>
-          </div>
-          <div className="lp-machine">
-            {empty ? <p className="lp-machine-note">The workload is empty. Open the dashboard and load a preset to see it scheduled here.</p>
-              : <Machine state={state} still={still} />}
-          </div>
-        </section>
-
-        <section className="lp-wrap lp-built" aria-labelledby="lp-built-title">
-          <h2 id="lp-built-title">Built on <span>the classics.</span></h2>
+        <section className="lp-wrap lp-built lp-3d" aria-labelledby="lp-built-title">
+          <Fly still={still} from={{ y: 40, rotateX: 50, opacity: 0 }}>
+            <h2 id="lp-built-title">Built on <span>the classics.</span></h2>
+          </Fly>
           <ul>
-            {['C11', 'POSIX threads', 'Red-Black Tree', 'Node.js', 'Express', 'React', 'Vite'].map(name => <li key={name}>{name}</li>)}
+            {['C11', 'POSIX threads', 'Red-Black Tree', 'Node.js', 'Express', 'React', 'Vite'].map((name, i) =>
+              <Fly as="li" key={name} still={still} offset={staggered(i, 0.03, 1, 0.75)} from={{ y: 50, rotateX: 80, z: -120, opacity: 0 }}>{name}</Fly>)}
           </ul>
         </section>
 
-        <Statement />
-        <Deck open={open} />
-        {!empty && <Policies state={state} />}
-        <Cloud state={state} />
-        <Marquee />
+        <Statement still={still} />
+        <Deck open={open} still={still} />
+        {!empty && <Policies state={state} still={still} />}
+        <Cloud state={state} still={still} />
+        <Marquee still={still} />
 
-        <section className="lp-wrap lp-finale" aria-label="Get started">
-          <article className="lp-final lp-final-engine" style={{ backgroundImage: `url("${art['../assets/landing/engine.svg']}")` }}>
+        <section className="lp-wrap lp-finale lp-3d" aria-label="Get started">
+          <Fly as="article" className="lp-final lp-final-engine" still={still} offset={['start 1', 'start 0.55']}
+            from={{ x: -160, y: 160, rotateY: 32, rotate: -4, opacity: 0 }}
+            style={{ backgroundImage: `url("${art['../assets/landing/engine.svg']}")` }}>
             <span className="lp-small-icon lp-small-icon-light"><Icon name="chip" size={16} /></span>
             <h2>Meet <span>the engine</span></h2>
             <p>Six policies, five data structures, four cores, one clock.</p>
             <a className="lp-pill lp-pill-white" href="#dashboard" onClick={open('dashboard')}>Open the dashboard</a>
-          </article>
-          <article className="lp-final lp-final-duel" style={{ backgroundImage: `url("${art['../assets/landing/duel.svg']}")` }}>
+          </Fly>
+          <Fly as="article" className="lp-final lp-final-duel" still={still} offset={['start 0.95', 'start 0.5']}
+            from={{ x: 160, y: 160, rotateY: -32, rotate: 4, opacity: 0 }}
+            style={{ backgroundImage: `url("${art['../assets/landing/duel.svg']}")` }}>
             <span className="lp-small-icon"><Icon name="duel" size={16} /></span>
             <h2>Race two <span>policies</span></h2>
             <p>Pick any two schedulers and watch them run the same jobs side by side.</p>
             <a className="lp-pill lp-pill-dark" href="#duel" onClick={open('duel')}>Start a duel</a>
-          </article>
+          </Fly>
         </section>
       </main>
 
