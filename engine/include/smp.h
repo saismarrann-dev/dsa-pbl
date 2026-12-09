@@ -5,7 +5,8 @@
 /* A symmetric multiprocessor model: each core owns a Round Robin run queue.
    Arrivals go to the least-loaded core, wake-ups prefer their previous core
    (cache affinity), a periodic balancer migrates work from the busiest to the
-   idlest queue, and an idle core may steal from the longest queue. */
+   idlest queue, and an idle core may steal from the longest queue.
+   Each simulated core runs on its own POSIX thread (see smp.c). */
 enum { MAX_CORES = 4, SMP_MAX_TIME = 20000, SMP_MAX_EVENTS = 4096, SMP_MAX_SAMPLES = 4096,
        SMP_MAX_SEGMENTS = MAX_PROCESSES * (MAX_BURST + 2) + 1 };
 typedef enum { SMP_PLACE, SMP_DISPATCH, SMP_PREEMPT, SMP_BLOCK, SMP_WAKE, SMP_COMPLETE,
@@ -36,9 +37,11 @@ typedef struct {
     SmpSample samples[SMP_MAX_SAMPLES];
     int sample_count;
     int migrations, steals, balances;
+    int threads; /* core threads that ran the simulation (0: none ran, or they could not be created) */
 } SmpRun;
 
 extern const char *const smp_event_names[];
 void smp_run(SmpRun *run, const Process *processes, int count, int cores, int quantum, int balance, bool steal);
 int smp_load(const SmpRun *run, int core);
+int smp_host_cpus(void);
 #endif

@@ -70,6 +70,8 @@ static void test_multicore(void) {
     assert(smp->time == 12 && smp->busy[0] == 12 && smp->busy[1] == 12);
     smp_run(smp, work, 4, 4, 3, 0, false);
     assert(smp->time == 6 && smp->migrations == 0);
+    assert(smp->threads == 4); /* one POSIX thread per simulated core */
+    assert(smp_host_cpus() >= 1);
 
     /* Long jobs pile onto core 0 after core 1's short job ends: stealing rebalances them. */
     Process skew[5] = {task(1,0,2), task(2,0,2), task(3,0,6), task(4,0,6), task(5,0,6)};
@@ -78,6 +80,12 @@ static void test_multicore(void) {
     assert(without == 14);
     smp_run(smp, skew, 5, 2, 2, 0, true);
     assert(smp->steals >= 1 && smp->time < without);
+    /* Stealing crosses threads, yet the cores take turns, so every run gives the same schedule. */
+    int stolen = smp->time, steals = smp->steals, events = smp->event_count;
+    for (int repeat = 0; repeat < 50; repeat++) {
+        smp_run(smp, skew, 5, 2, 2, 0, true);
+        assert(smp->time == stolen && smp->steals == steals && smp->event_count == events);
+    }
     smp_run(smp, skew, 5, 2, 2, 3, false);
     assert(smp->balances >= 1);
     for (int i = 0; i < smp->task_count; i++) assert(smp->tasks[i].completion > 0);

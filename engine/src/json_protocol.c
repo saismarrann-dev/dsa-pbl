@@ -642,9 +642,9 @@ static void smp_json(const Simulation *sim, int cores, int balance, bool steal) 
     smp_run(run,sim->processes,sim->total,1,sim->quantum,0,false);
     int baseline = run->time;
     smp_run(run,sim->processes,sim->total,cores,sim->quantum,balance,steal);
-    printf("{\"ok\":true,\"cores\":%d,\"quantum\":%d,\"balance\":%d,\"steal\":%s,\"truncated\":%s,"
+    printf("{\"ok\":true,\"cores\":%d,\"threads\":%d,\"hostCpus\":%d,\"quantum\":%d,\"balance\":%d,\"steal\":%s,\"truncated\":%s,"
            "\"baselineTime\":%d,\"speedup\":%.6f,\"metrics\":",
-           run->cores,run->quantum,run->balance,steal ? "true" : "false",run->truncated ? "true" : "false",
+           run->cores,run->threads,smp_host_cpus(),run->quantum,run->balance,steal ? "true" : "false",run->truncated ? "true" : "false",
            baseline,run->time ? (double)baseline/run->time : 0);
     smp_metrics_json(run);
     printf(",\"coreStats\":[");

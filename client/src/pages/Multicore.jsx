@@ -43,7 +43,7 @@ export default function Multicore({ state }) {
   const names = new Map(state.processes.map(p => [p.pid, p.name]));
 
   return <>
-    <Intro title="Multi-core scheduling" description="The same workload on up to four cores, each with its own Round Robin run queue. The C engine handles placement, cache affinity, load balancing and work stealing." />
+    <Intro title="Multi-core scheduling" description="The same workload on up to four cores, each with its own Round Robin run queue. The C engine runs every core on its own POSIX thread and handles placement, cache affinity, load balancing and work stealing." />
     <section className="panel toolbar smp-controls" aria-label="Multicore settings">
       <div className="segmented" role="group" aria-label="Number of cores">
         {[1, 2, 3, 4].map(n => <button type="button" key={n} aria-pressed={cores === n} onClick={() => setCores(n)}>{n} core{n > 1 ? 's' : ''}</button>)}
@@ -54,7 +54,7 @@ export default function Multicore({ state }) {
           {[2, 4, 8, 16].map(n => <option key={n} value={n}>Every {n} units</option>)}
         </select></label>
       <label className="check-toggle"><input type="checkbox" checked={steal} onChange={e => setSteal(e.target.checked)} /> Idle cores steal work</label>
-      <span className="smp-quantum">Slice: {state.quantum} units per core</span>
+      <span className="smp-quantum">Slice: {state.quantum} units per core{run && <> · {run.threads} pthread{run.threads === 1 ? '' : 's'} on {run.hostCpus} host CPUs</>}</span>
     </section>
     {!state.total ? <p className="panel empty tall-empty">Add a process or load a workload preset first.</p>
       : current?.error ? <p role="alert" className="error banner">{current.error}</p>

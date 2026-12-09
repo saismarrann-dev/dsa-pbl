@@ -248,6 +248,8 @@ test('prediction quiz and multicore simulation are computed by the engine', asyn
   assert.equal(single.speedup, 1);
   assert.ok(quad.metrics.makespan < single.metrics.makespan && quad.speedup > 1);
   assert.equal(quad.timelines.length, 4);
+  assert.equal(quad.threads, 4);
+  assert.ok(quad.hostCpus >= 1);
   const busy = quad.timelines.flat().reduce((a, s) => a + s.end - s.start, 0);
   assert.equal(busy, state.processes.reduce((a, p) => a + p.burst, 0));
   await request('/simulation/multicore', 'POST', { cores: 9 }, 400);

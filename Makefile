@@ -3,6 +3,7 @@ CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror
 CPPFLAGS += -Iengine/include
 COLLECTIONS = engine/src/rbtree.c engine/src/minheap.c engine/src/hashtable.c engine/src/queue.c engine/src/process.c
 HEADERS = $(wildcard engine/include/*.h)
+THREADS ?= -pthread
 COLLECTION_TESTS = tests/test_main.c tests/rbtree_tests.c tests/collection_tests.c
 
 .PHONY: test-structures
@@ -23,10 +24,10 @@ test: build/test-engine
 	./build/test-engine
 
 build/test-engine: $(SCHEDULER) $(HEADERS) $(TESTS) | build
-	$(CC) $(CPPFLAGS) $(CFLAGS) -DTEST_SCHEDULER $(SCHEDULER) $(TESTS) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) -DTEST_SCHEDULER $(SCHEDULER) $(TESTS) $(THREADS) -o $@
 
 .PHONY: engine
 engine: build/kernelx-engine
 
 build/kernelx-engine: $(SCHEDULER) engine/src/main.c engine/src/json_protocol.c $(HEADERS) | build
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(SCHEDULER) engine/src/main.c engine/src/json_protocol.c -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SCHEDULER) engine/src/main.c engine/src/json_protocol.c $(THREADS) -o $@
